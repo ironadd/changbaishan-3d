@@ -96,9 +96,23 @@ function apron(group, height, random) {
   mesh.name = '聚龙泉 · 矿物沉积滩';
   mesh.receiveShadow = true;
   group.add(mesh);
+  // Match the triangular mineral apron, including its transition to bare ground.
+  return (x, z) => {
+    const u = nx * ((x - cx) / 37 + 0.5),
+      v = nz * ((z - cz) / 54 + 0.5);
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j;
+    const k = 3 * (i + (nx + 1) * j) + 1,
+      step = 3 * (nx + 1);
+    return a + b <= 1
+      ? pos[k] * (1 - a - b) + a * pos[k + 3] + b * pos[k + step]
+      : pos[k + 3 + step] * (a + b - 1) + (1 - a) * pos[k + step] + (1 - b) * pos[k + 3];
+  };
 }
 
-function vents(group, random, uniforms) {
+function vents(group, random, uniforms, bed) {
   const pos = [],
     uv = [],
     indices = [];
@@ -148,10 +162,10 @@ function vents(group, random, uniforms) {
     const x = cx + 28 * (random() - 0.5),
       z = cz + 43 * (random() - 0.5);
     if (radius(x, z) > 0.82) continue;
-    const { r, h } = relief(x, z);
+    const { r } = relief(x, z);
     if (r < 1.04) continue;
     const s = 0.078 + 0.6 * random() ** 4;
-    transform.position.set(x, h - 0.17 * s, z);
+    transform.position.set(x, bed(x, z) - 0.17 * s, z);
     transform.scale.set(s, s * (0.51 + 0.46 * random()), s * 0.79);
     transform.rotation.set(0.4 * random(), random() * 6.28, 0.19);
     transform.updateMatrix();
@@ -220,8 +234,8 @@ function steam(group, random, uniforms) {
 export function buildThermal(scene, height, random, uniforms) {
   const group = new T.Group();
   group.name = '聚龙温泉群';
-  apron(group, height, random);
-  vents(group, random, uniforms);
+  const bed = apron(group, height, random);
+  vents(group, random, uniforms, bed);
   steam(group, random, uniforms);
   scene.add(group);
   const centre = new T.Vector3(cx, -242, cz);

@@ -1,3 +1,4 @@
+import { sideStep } from './itinerary.js';
 import { trailGuide } from './route-guide.js';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -70,7 +71,19 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
       aim = new T.Vector3(...view.target);
     if (
       camera.aspect < 0.95 &&
-      !['terrace', 'waterfall', 'lakeside', 'julong', 'fallsWalk'].includes(view.id)
+      ![
+        'terrace',
+        'waterfall',
+        'lakeside',
+        'julong',
+        'fallsWalk',
+        'summitPath',
+        'baihe',
+        'birches',
+        'yinhuan',
+        'lvyuantan',
+        'jadeFalls',
+      ].includes(view.id)
     ) {
       point
         .sub(aim)
@@ -130,16 +143,23 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
   const stops = [
     ['栈道入口', '北坡观景台'],
     ['聚龙温泉群', '长白瀑布'],
+    ['岳桦林入口', '潭畔观瀑台'],
   ];
   const trails = (site.trails || [{ name: '青龙背至西峰顶', walk: site.walk, viewId: 'ridge' }]).map(
     (t, i) => ({ ...t, start: stops[i][0], end: stops[i][1] }),
   );
-  let going = false;
+  let going = false,
+    activeTrail = 0;
   const guide = trailGuide(
     trails,
     selectTrail,
     (f) => {
       going = false;
+      if (Math.abs(f * nav.length - distance) > 4) {
+        yaw = 0;
+        pitch = 0;
+        lateral = 0;
+      }
       distance = f * nav.length;
       hike();
       invalidate();
@@ -153,19 +173,43 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
       invalidate();
     },
   );
-  function selectTrail(n) {
+  let lateral = 0;
+  // A link opens a paused walk at the same metre. Limit history writes even
+  // while the profile is being scrubbed continuously on a touch screen.
+  let routeNumber = 0,
+    savedMetre = -1,
+    writeAt = 0;
+  function savePosition() {
+    const metre = Math.round(distance);
+    if (savedMetre === metre) return;
+    const now = performance.now();
+    if (metre > 0 && Math.abs(metre - savedMetre) < 5 && now < writeAt && (going || keys.size || press))
+      return;
+    history.replaceState(null, '', '#' + views[index].id + '/walk/' + routeNumber + '/' + metre);
+    savedMetre = metre;
+    writeAt = now + 500;
+  }
+  function selectTrail(n, initial = 0) {
+    routeNumber = n + 1;
+    savedMetre = -1;
+    writeAt = 0;
+    lateral = 0;
+    activeTrail = n;
     distance = 0;
     yaw = pitch = 0;
     going = false;
     nav = navigation({ ...site, walk: trails[n].walk, height, isEmei });
+    distance = initial >= Math.round(nav.length) ? nav.length : Math.max(0, initial);
     guide.set(n, nav);
     hike();
     invalidate();
   }
   function hike() {
+    savePosition();
     const foot = nav.footing(distance, eye);
     guide.update(distance / nav.length, foot.y, going);
     camera.position.copy(foot);
+    sideStep(nav, distance, lateral, camera.position);
     camera.position.y += 1.68;
     nav.footing(Math.min(nav.length, distance + 2.4), look);
     if (distance > nav.length - 2.4) nav.footing(nav.length - 2.4, dir);
@@ -185,9 +229,9 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
       Math.sin(tilt),
       Math.cos(yaw + heading) * Math.cos(tilt),
     );
-    if (nav.length > 450 && distance > nav.length - 24) {
+    if (trails[activeTrail].aim && distance > nav.length - 24) {
       const rise = smooth(nav.length - 24, nav.length - 2, distance);
-      const aim = new T.Vector3(-454, -53, -3139).sub(camera.position).normalize();
+      const aim = new T.Vector3(...trails[activeTrail].aim).sub(camera.position).normalize();
       const heading = Math.atan2(aim.x, aim.z) + yaw;
       const elevation = clamp(Math.asin(aim.y) + pitch, -1.3, 1.3);
       dir
@@ -206,7 +250,8 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     $('metres').textContent = Math.round(distance) + ' / ' + Math.round(nav.length) + ' m';
     $('hike').querySelector('progress').value = distance / nav.length;
   }
-  $('walk').onclick = () => {
+  $('walk').onclick = () => beginWalk();
+  function beginWalk(route = -1, metres = 0) {
     tour(false);
     flight = null;
     walking = true;
@@ -216,11 +261,18 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     $('dock').hidden = true;
     $('hike').hidden = false;
     $('ui').classList.add('walking');
-    selectTrail(['julong', 'fallsWalk', 'waterfall'].includes(views[index].id) ? 1 : 0);
+    if (route >= 0) selectTrail(route, metres);
+    else
+      selectTrail(
+        Math.max(
+          0,
+          trails.findIndex((t) => t.viewIds?.includes(views[index].id)),
+        ),
+      );
     $('weather').hidden = true;
     hike();
     invalidate();
-  };
+  }
   $('leave').onclick = () => go(index, false, true);
   for (const [id, k] of [
     ['up', 1],
@@ -272,14 +324,16 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     tour(false);
   });
   controls.addEventListener('change', invalidate);
-  addEventListener('hashchange', () =>
-    go(
-      Math.max(
-        0,
-        views.findIndex((v) => v.id === location.hash.slice(1)),
-      ),
-    ),
-  );
+  function openLocation(instant = false) {
+    const [id, mode, line, metre] = location.hash.slice(1).split('/');
+    const i = views.findIndex((v) => v.id === id);
+    const route = Number(line) - 1;
+    const resume =
+      i >= 0 && mode === 'walk' && Number.isInteger(route) && route >= 0 && route < trails.length;
+    go(Math.max(0, i), false, instant || resume);
+    if (resume) beginWalk(route, /^[0-9]{1,6}$/.test(metre) ? Number(metre) : 0);
+  }
+  addEventListener('hashchange', () => openLocation());
   addEventListener('blur', () => {
     keys.clear();
     press = 0;
@@ -318,11 +372,12 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     if (walking) {
       const move =
         press || +!!(keys.has('w') || keys.has('arrowup')) - +!!(keys.has('s') || keys.has('arrowdown'));
-      yaw +=
-        ((keys.has('a') || keys.has('arrowleft') ? 1 : 0) -
-          (keys.has('d') || keys.has('arrowright') ? 1 : 0)) *
-        dt *
-        1.2;
+      yaw += ((keys.has('arrowleft') ? 1 : 0) - (keys.has('arrowright') ? 1 : 0)) * dt * 1.2;
+      lateral = clamp(
+        lateral + (Number(keys.has('d')) - Number(keys.has('a'))) * dt * 1.62,
+        -0.68,
+        0.68,
+      );
       if (move) going = false;
       distance = clamp(
         distance + dt * (going ? 4.1 : move * (keys.has('shift') ? 9 : 3.25)),
@@ -357,14 +412,7 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     altitude();
     return !!(auto || flight || (walking && (keys.size || press || going)));
   }
-  go(
-    Math.max(
-      0,
-      views.findIndex((v) => v.id === location.hash.slice(1)),
-    ),
-    false,
-    true,
-  );
+  openLocation(true);
   return {
     update,
     resize() {

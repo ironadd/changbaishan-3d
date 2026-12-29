@@ -1,5 +1,5 @@
 import { Vector3, MathUtils } from 'three';
-import { clamp, smooth } from './height.js';
+import { clamp, smooth, jade, silver } from './height.js';
 
 export function navigation({ height, isEmei, walk, obstacles = [], walkwayHeight }) {
   const track = walk.map((p) => new Vector3(...p)),
@@ -21,17 +21,27 @@ export function navigation({ height, isEmei, walk, obstacles = [], walkwayHeight
       (d - along[lo]) / Math.max(1e-6, along[hi] - along[lo]),
     );
   }
+  const occupied = new Map();
+  const key = (x, z) => Math.floor(x / 8) * 8192 + Math.floor(z / 8);
+  for (const box of obstacles) {
+    for (let x = Math.floor((box[0] - 0.45) / 8); x <= Math.floor((box[2] + 0.45) / 8); x++)
+      for (let z = Math.floor((box[1] - 0.45) / 8); z <= Math.floor((box[3] + 0.45) / 8); z++) {
+        const k = key(x * 8, z * 8);
+        if (!occupied.has(k)) occupied.set(k, []);
+        occupied.get(k).push(box);
+      }
+  }
   function clearance(x, z) {
     const platform = walkwayHeight?.(x, z);
     let y = platform ?? height(x, z);
     if (!isEmei && x * x + z * z < 2430 ** 2) y = Math.max(0, y);
-    if (
-      isEmei
-        ? Math.abs(x) < 200 && Math.abs(z) < 360
-        : (Math.abs(x - 800) < 250 && Math.abs(z + 2200) < 180) ||
-          (x > -540 && x < 10 && z < -3010 && z > -3730)
-    ) {
-      for (const [x0, z0, x1, z1, top] of obstacles) {
+    if (z < -5700) {
+      const p = z < -5990 ? jade : silver;
+      if (Math.hypot(x - p.x, z - p.z) < p.rx + 3) y = Math.max(y, p.y);
+    }
+    const nearby = occupied.get(key(x, z));
+    if (nearby) {
+      for (const [x0, z0, x1, z1, top] of nearby) {
         if (x > x0 - 0.42 && x < x1 + 0.42 && z > z0 - 0.42 && z < z1 + 0.42) y = Math.max(y, top);
       }
     }

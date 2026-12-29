@@ -12,6 +12,7 @@ function level(i, j, emei) {
     if (d < tile) return 1;
     if (d < 1100) return 8;
   } else {
+    if (i >= -1 && i <= 0 && j >= -17 && j <= -15) return 2;
     if (x > -768 && x < 0 && z < -1920 && z > -3840) return 2;
     if (x >= 384 && x < 1152 && z < -1920 && z > -2304) return 2;
     if (d < 3100) return 16;
@@ -101,7 +102,17 @@ function rockMaterial(stone, emei, season, shade, lightMask) {
         grass=mix(vec3(.018,.053,.022),vec3(.152,.157,.047),smoothstep(.18,.74,abrasion));
         bare*=mix(.74,1.,smoothstep(-50.,270.,p.y));
         base=mix(mix(needles,grass,treeline),bedrock,bare);
-        base=mix(base,bedrock*.64,1.-smoothstep(1.,22.,p.y));
+        float grove=1.-smoothstep(220.,370.,length((ground-vec2(55.,-5910.))*vec2(1.,.66)));
+        float gorge=1.-smoothstep(200.,450.,length(ground-vec2(-300.,-3350.)));
+        float frost=1.-smoothstep(2660.,3180.,length(ground));
+        base=mix(base,bedrock*.64,(1.-smoothstep(1.,22.,p.y))*max(frost,.73*gorge));
+        vec3 leafLitter=mix(vec3(.032,.048,.015),vec3(.24,.18,.084),soil.b*grit.g*2.);
+        base=mix(base,mix(leafLitter,bedrock,steep),grove*.46);
+        float beach=1.-smoothstep(0.,3.,abs(p.y+409.));
+        base=mix(base,vec3(.32,.263,.177)*(.43+grit.g),grove*beach);
+        float ledges=smoothstep(.25,.73,steep)*smoothstep(-280.,65.,p.y);
+        float fracture=smoothstep(.16,.68,.46*bluff.g+.36*soil.g+.18*detail.b);
+        base*=mix(1.,.48+fracture*.86,ledges);
       `
       }
       base*=clamp(.21+value*.77+detail.g*.47+grit.b*.22+field.g*.20,.24,1.45);

@@ -67,13 +67,14 @@ export function grainTexture(rand, stone = false) {
 export function makeBatch(group, geometry, material, name) {
   const entries = [];
   const axis = new T.Vector3(1, 0, 0);
-  function beam(a, b, width, depth, color, light = 1) {
+  function beam(a, b, width, depth, color, light = 1, roll = 0) {
     const start = new T.Vector3(...a),
       end = new T.Vector3(...b);
     const direction = end.clone().sub(start),
       len = direction.length();
     if (len < 1e-5) return;
     const q = new T.Quaternion().setFromUnitVectors(axis, direction.normalize());
+    if (roll) q.multiply(new T.Quaternion().setFromAxisAngle(axis, roll));
     const m = new T.Matrix4().compose(start.lerp(end, 0.5), q, new T.Vector3(len, width, depth));
     entries.push([m, new T.Color(color).multiplyScalar(light)]);
   }

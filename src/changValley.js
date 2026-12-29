@@ -31,8 +31,9 @@ const { smoothstep } = T.MathUtils;
 const rise = 0.17;
 const cell = 8;
 
-function centreline(height) {
-  const path = new T.CatmullRomCurve3(bends.map(([x, z]) => new T.Vector3(x, 0, z)));
+function centreline(height, route = bends) {
+  const forest = route !== bends;
+  const path = new T.CatmullRomCurve3(route.map(([x, z]) => new T.Vector3(x, 0, z)));
   path.arcLengthDivisions = 2000;
   const length = path.getLength(),
     count = Math.ceil(length / 0.3);
@@ -44,6 +45,7 @@ function centreline(height) {
       dir = path.getTangentAt(t);
     const w =
       1.53 +
+      (forest ? 1.14 * (1 - smoothstep(Math.abs(d - 205), 3, 10)) : 0) +
       0.63 * smoothstep(d, 10, 20) * (1 - smoothstep(d, 50, 60)) +
       1.86 * smoothstep(d, length - 13, length - 6);
     let high = -Infinity;
@@ -52,16 +54,21 @@ function centreline(height) {
       high = Math.max(high, height(x + dir.z * off, z - dir.x * off));
     }
     const minimum = Math.ceil((high + 0.72) / rise);
-    const steps = Math.max(minimum, stations[i - 1]?.steps ?? minimum);
+    const steps = forest ? minimum : Math.max(minimum, stations[i - 1]?.steps ?? minimum);
     stations.push({ x, z, dx: dir.x, dz: dir.z, d, w, steps });
   }
   // The cross-river bridge and last viewpoint are level. Limit risers to
   // one per board and provide regular intermediate landings.
   for (let i = count - 1; i >= 0; i--) {
     const p = stations[i];
-    const level = (p.d > 87 && p.d < 120) || p.d > length - 8 || i % 21 < 3;
+    const level = (!forest && p.d > 87 && p.d < 120) || p.d > length - 8 || i % 21 < 3;
     p.steps = Math.max(p.steps, stations[i + 1].steps - (level ? 0 : 1));
   }
+  if (forest)
+    for (let i = 1; i <= count; i++) {
+      const level = stations[i - 1].d > length - 8 || (i - 1) % 21 < 3;
+      stations[i].steps = Math.max(stations[i].steps, stations[i - 1].steps - (level ? 0 : 1));
+    }
   for (const p of stations) p.y = p.steps * rise;
   return stations;
 }
@@ -75,7 +82,7 @@ function spatialIndex(stations) {
     index.get(id).push(p);
   }
   return (x, z, buffer = 0) => {
-    if (x < -425 || x > -110 || z < -3585 || z > -3195) return null;
+    if (x < -425 || x > 235 || z < -6205 || z > -3195) return null;
     let dist = Infinity,
       floor = null;
     const id = key(x, z);
@@ -153,7 +160,7 @@ function treads(group, stations, material, random) {
   boards.vertexColors = true;
   boards.side = T.DoubleSide;
   const mesh = new T.Mesh(geo, boards);
-  mesh.name = '聚龙泉至瀑布 · 木踏步';
+  mesh.name = group.name + ' · 木踏步';
   mesh.receiveShadow = mesh.castShadow = true;
   group.add(mesh);
 }
@@ -417,4 +424,52 @@ export function buildValleyWalk(scene, height, random, obstacles) {
       group.visible = camera.position.distanceToSquared(centre) < 2800 ** 2;
     },
   };
+}
+
+export function forestWalk(group, height, random, obstacles) {
+  const route = [
+    [53, -5635],
+    [36, -5664],
+    [44, -5700],
+    [19, -5731],
+    [22, -5767],
+    [7, -5799],
+    [3.7, -5820],
+    [7, -5846],
+    [34, -5870],
+    [43, -5913],
+    [73, -5942],
+    [69, -5983],
+    [100, -6010],
+    [136, -6024],
+    [161, -6055],
+    [172, -6089],
+    [162, -6111],
+    [156, -6133],
+    [143, -6144],
+    [126, -6147],
+    [110, -6140],
+    [106, -6133],
+  ];
+  const stations = centreline(height, route);
+  const grain = grainTexture(random);
+  const timber = new T.MeshStandardMaterial({
+    map: grain,
+    bumpMap: grain,
+    bumpScale: 0.015,
+    roughness: 0.88,
+  });
+  treads(group, stations, timber, random);
+  frame(group, stations, timber, height, obstacles);
+  waymark(group, stations[98], '小天池', 'SMALL TIANCHI', height, obstacles);
+  waymark(
+    group,
+    stations[Math.floor(stations.length * 0.67)],
+    '绿渊潭',
+    'GREEN ABYSS POOL',
+    height,
+    obstacles,
+  );
+  const walk = stations.slice(1, -5).map((p) => [p.x, p.y, p.z]);
+  return { walk, walkwayHeight: spatialIndex(stations) };
 }

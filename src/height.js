@@ -29,6 +29,31 @@ export function noise(x, z) {
     ((1 - a) * table[j1 + i0] + a * table[j1 + i1]) * b
   );
 }
+// The two small basins are below the resolving power of the source DSM.
+// Blend their reconstructed shores and the 26 m scarp into the measured valley.
+export const silver = { x: -43, z: -5820, y: -409, rx: 42, rz: 40.75 };
+export const jade = { x: 128, z: -6116, y: -454, rx: 28, rz: 24 };
+export function bankDistance(p, x, z) {
+  const u = (x - p.x) / p.rx,
+    v = (z - p.z) / p.rz;
+  return (
+    (Math.hypot(u, v) - 1) * p.rx +
+    noise(x * 0.121, z * 0.122) * 0.61 +
+    noise(x * 0.038, z * 0.041) * (p === jade ? 2.4 : 1.1)
+  );
+}
+function valleyFloor(x, z, h) {
+  const p = z > -5990 ? silver : jade;
+  const d = bankDistance(p, x, z);
+  if (d > 69) return h;
+  const rock = noise(x * 0.067, z * 0.062) * 1.95 + 0.57 * noise(x * 0.61, z * 0.46);
+  let shelf = p.y + (d < 0 ? Math.max(-4, d * 0.6) : d * 0.24) + rock * smooth(0.2, 18, d);
+  if (p === jade) {
+    const wall = smooth(-6101, -6095, z + 0.88 * noise(x * 0.34, z * 0.27));
+    shelf = shelf + wall * (26 - Math.max(0, d) * 0.17 + rock) * (1 - smooth(15, 38, Math.abs(x - p.x)));
+  }
+  return shelf + (h - shelf) * smooth(14, 69, d);
+}
 export function createHeight(buffer) {
   const data = new Int16Array(buffer),
     size = 1537;
@@ -49,10 +74,13 @@ export function createHeight(buffer) {
   }
   function height(x, z) {
     let h = raw(x, z);
+    if (z < -5520 && z > -6320 && x > -205 && x < 325) return valleyFloor(x, z, h);
     if (Math.abs(x) > 5800 || Math.abs(z) > 5800) return h;
     const close = Math.abs(x) < 1250 && Math.abs(z) < 3600;
     const micro = close ? noise(x * 0.156, z * 0.165) * 0.9 + noise(x * 0.41, z * 0.42) * 0.32 : 0;
-    const detail = noise(x * 0.032, z * 0.034) * 4.6 + noise(x * 0.065, z * 0.069) * 1.9 + micro;
+    const detail =
+      (noise(x * 0.032, z * 0.034) * 4.6 + noise(x * 0.065, z * 0.069) * 1.9 + micro) *
+      (1 - smooth(5300, 5500, Math.abs(z)));
     // Suppress micro-relief at the shoreline. Keep the breach and waterfalls
     // in their own local profile, independent of the outer slope.
     h += detail * smooth(1, 35, Math.abs(h));

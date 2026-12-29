@@ -1,10 +1,13 @@
 import test from 'node:test';
+import { createCanvas } from '@napi-rs/canvas';
+globalThis.document = { createElement: () => createCanvas(1, 1) };
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { createHeight, seedRandom } from '../src/height.js';
 import { buildLandmarks } from '../src/landmarks.js';
-import { buildTerrain } from '../src/terrain.js';
+import { buildTerrain, levelAt } from '../src/terrain.js';
+import { sideStep, waypoints } from '../src/itinerary.js';
 import { navigation } from '../src/navigation.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
@@ -31,7 +34,7 @@ test('Terrain dimensions, vertical datum and truncated file handling', () => {
 });
 
 test('Each of the stops has a distinct view and can be reached from all other stops', () => {
-  assert.equal(new Set(site.views.map((v) => v.id)).size, 8);
+  assert.equal(new Set(site.views.map((v) => v.id)).size, 14);
   const p = new T.Vector3(),
     prev = p.clone();
   let maxStep = 0;
@@ -40,7 +43,22 @@ test('Each of the stops has a distinct view and can be reached from all other st
       const camera = new T.Vector3(...v.eye),
         aim = new T.Vector3(...v.target);
       assert.ok(camera.distanceTo(aim) > 2);
-      if (aspect < 0.95 && !['terrace', 'waterfall', 'lakeside', 'julong', 'fallsWalk'].includes(v.id)) {
+      if (
+        aspect < 0.95 &&
+        ![
+          'terrace',
+          'waterfall',
+          'lakeside',
+          'julong',
+          'fallsWalk',
+          'summitPath',
+          'baihe',
+          'birches',
+          'yinhuan',
+          'lvyuantan',
+          'jadeFalls',
+        ].includes(v.id)
+      ) {
         camera
           .sub(aim)
           .multiplyScalar(Math.min(1.65, (0.95 / aspect) ** 0.73))
@@ -64,16 +82,25 @@ test('Each of the stops has a distinct view and can be reached from all other st
         assert.ok(p.distanceTo(to) < 0.001);
       }
   }
-  console.info('112 routes, peak relative step', maxStep.toFixed(5));
+  console.info('364 routes, peak relative step', maxStep.toFixed(5));
   assert.ok(maxStep < 0.05);
 });
 
 test('Walking route clears the ground and all known obstacles at 5 cm intervals', () => {
-  assert.equal(site.trails.length, 2);
+  assert.equal(site.trails.length, 3);
   for (const trail of site.trails) {
     const nav = navigation({ ...site, walk: trail.walk, height, isEmei });
     let minimum = Infinity;
     assert.ok(nav.length > 100);
+    const markers = waypoints(trail);
+    assert.equal(markers.length, trail.stops.length);
+    assert.equal(markers[0].t, 0);
+    assert.equal(markers.at(-1).t, 1);
+    assert.ok(markers.every((m, i) => !i || m.t > markers[i - 1].t));
+    for (const [x, y, z] of trail.walk) {
+      assert.ok(y > levelAt(x, z, height, false) + 0.18, 'tread below terrain ' + [x, y, z]);
+      assert.ok(Math.abs(site.walkwayHeight(x, z) - y) < 0.18, 'floor mismatch');
+    }
     for (let n = 0; n <= Math.ceil(nav.length * 20); n++) {
       const { x, y, z } = nav.footing(n / 20);
       minimum = Math.min(minimum, y + 1.68 - nav.clearance(x, z));
@@ -116,8 +143,8 @@ test('All mesh attributes and triangle indices are valid', () => {
 });
 
 // A separate surface test catches low branches and overhangs outside the
-// conservative boxes used to steer the orbit camera. Test the centre line.
-test('Eye clearance against the landmark triangles along each trail', () => {
+// conservative boxes used to steer the orbit camera. Test both side-step limits.
+test('Body and lateral clearance against the landmark triangles along each trail', () => {
   scene.updateMatrixWorld(true);
   const cells = new Map(),
     target = new T.Vector3();
@@ -128,10 +155,15 @@ test('Eye clearance against the landmark triangles along each trail', () => {
     const n = navigation({ ...site, walk, height });
     for (let k = 0; k <= Math.ceil(n.length * 5); k++) {
       const p = n.footing(k / 5);
-      p.y += 1.68;
-      const code = key(Math.floor(p.x / 2), Math.floor(p.z / 2));
-      if (!cells.has(code)) cells.set(code, []);
-      cells.get(code).push(p);
+      for (const off of [-0.68, 0, 0.68])
+        for (const h of [0.62, 1.13, 1.68]) {
+          const q = p.clone();
+          sideStep(n, k / 5, off, q);
+          q.y += h;
+          const code = key(Math.floor(q.x / 2), Math.floor(q.z / 2));
+          if (!cells.has(code)) cells.set(code, []);
+          cells.get(code).push(q);
+        }
     }
   }
   const hits = new Set(),
@@ -177,5 +209,29 @@ test('Eye clearance against the landmark triangles along each trail', () => {
       }
     }
   });
-  assert.equal(hits.size, 0, 'Mesh near eye ' + [...hits].join(' / '));
+  assert.equal(hits.size, 0, 'Mesh near walker ' + [...hits].join(' / '));
+});
+
+test('Basalt, scree and birch trunks have support on the rendered terrain', () => {
+  const mat = new T.Matrix4(),
+    base = new T.Vector3();
+  let checked = 0;
+  scene.traverse((mesh) => {
+    if (!mesh.isInstancedMesh) return;
+    const birch = mesh.name.startsWith('岳桦 · 斑驳');
+    if (!birch && !/^(苔岩|瀑口|河槽与潭边|二道白河|观景台 · 火山碎石)/.test(mesh.name)) return;
+    // Each birch starts with one trunk beam followed by its three limbs.
+    for (let i = 0; i < mesh.count; i += birch ? 4 : 1) {
+      mesh.getMatrixAt(i, mat);
+      base
+        .set(birch ? -0.5 : 0, 0, 0)
+        .applyMatrix4(mat)
+        .applyMatrix4(mesh.matrixWorld);
+      const level = levelAt(base.x, base.z, height, false);
+      assert.ok(base.y <= level + 0.03, mesh.name + ' unsupported ' + base.toArray());
+      checked++;
+    }
+  });
+  console.info('Supported rock and trunk instances', checked);
+  assert.ok(checked > 7000);
 });

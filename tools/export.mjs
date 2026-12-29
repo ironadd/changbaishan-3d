@@ -185,6 +185,15 @@ const tile = 64;
 const riverTiles = new Set();
 function water(mesh) {
   const { geometry, material, userData } = mesh;
+  if (mesh.isReflector) {
+    mesh.material = new T.MeshStandardMaterial({
+      name: mesh.name,
+      color: userData.exportColor,
+      roughness: 0.16,
+      metalness: 0.14,
+    });
+    return;
+  }
   const field = material.uniforms.uField?.value.image;
   if (field) {
     const { width, height, data: mask } = field;
@@ -266,6 +275,7 @@ function spacing(i, j) {
     if (Math.abs(x) < 64 && z > -128 && z < 192) return 1;
     return radius < 192 ? 2 : radius < 384 ? 4 : radius < 640 ? 8 : 16;
   }
+  if (x > -195 && x < 265 && z < -5550 && z > -6272) return 2;
   if (x > -500 && x < -35 && z < -3090 && z > -3700) return 2;
   if (x > 700 && x < 890 && z < -2170 && z > -2250) return 2;
   if (riverTiles.has(i + ':' + j)) return 2;
@@ -304,7 +314,7 @@ async function terrain() {
   const group = new T.Group();
   group.name = '地形';
   scene.add(group);
-  const extent = isEmei ? 1024 : 4096;
+  const extent = isEmei ? 1024 : 6656;
   const ids = new Map();
   const p = [],
     n = [],
@@ -348,7 +358,16 @@ async function terrain() {
         .copy(forest)
         .lerp(meadow, smooth(-550, -280, h + 130 * (field - 0.5)))
         .lerp(rock, bare);
-      color.lerp(rock.multiplyScalar(0.64), 1 - smooth(1, 22, h));
+      // Keep the barren band close to Tianchi. The lower valley is forested.
+      const gorge = 1 - smooth(180, 420, Math.hypot(x + 300, z + 3350));
+      const frost = 1 - smooth(2660, 3180, Math.hypot(x, z));
+      color.lerp(rock.multiplyScalar(0.68), (1 - smooth(1, 22, h)) * Math.max(frost, 0.73 * gorge));
+      if (z < -5480 && h < -300) {
+        const shade = 0.56 + 0.21 * noise(x * 0.086, z * 0.079) + 0.12 * noise(x * 0.27, z * 0.22);
+        color.lerp(forest.multiplyScalar(0.63 + shade), 0.77 * (1 - steep));
+        if (Math.abs(x + 43) < 52 && Math.abs(z + 5820) < 54)
+          color.lerp(sand, 0.77 * (1 - smooth(0, 1.7, Math.abs(h + 409))));
+      }
     }
     const average = (raw(x - 77, z) + raw(x + 77, z) + raw(x, z - 77) + raw(x, z + 77)) * 0.25;
     const ao = clamp(1 - (average - h) / 100, 0.46, 1);
@@ -413,7 +432,8 @@ async function terrain() {
 function finish(source) {
   const mat = source.isMeshLambertMaterial
     ? new T.MeshStandardMaterial({
-        name: '坡地林木',
+        name: source.name || '坡地林木',
+        emissive: source.emissive,
         vertexColors: true,
         side: T.DoubleSide,
         map: source.map,

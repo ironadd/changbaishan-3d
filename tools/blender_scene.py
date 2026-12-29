@@ -81,7 +81,7 @@ def mountains(scene, emei, path):
         print("No outer elevation file supplied. Keeping the GLB extent.")
         return
     grid = np.fromfile(path, dtype="<i2").reshape((1537, 1537))
-    edge = 1024 if emei else 4096
+    edge = 1024 if emei else 6656 if any('银环湖' in o.name for o in scene.objects) else 4096
     step = 16 if emei else 32
     # Keep the original vertex spacing along the join. In the distant hills
     # 128 m samples are sufficient. Blender +Y is north, opposite DEM rows.
@@ -327,6 +327,17 @@ def water_mist(scene):
     output = node(tree, 'ShaderNodeOutputMaterial', 80, 480)
     tree.links.new(volume.outputs[0], output.inputs['Volume'])
 
+    # Eddy mist at the two forest cascades. Share the generated volume
+    # coordinates of the main waterfall, but shorten the falloff on the ledges.
+    if any(obj.name.startswith('绿渊潭 · 悬泉') for obj in scene.objects):
+        for x, y, z, sx, sy, sz in [(129,6106,-452.6,8,5,4.6), (119,6104,-453,4,3,3.5),
+                                  (129.5,6099.7,-437.6,3.5,2.7,2.6), (120,6101.6,-446,2.8,2.1,1.8)]:
+            cloud=mist.copy()
+            cloud.name='绿渊潭 · 水雾'
+            scene.collection.objects.link(cloud)
+            cloud.location=(x,y,z)
+            cloud.scale=(sx,sy,sz)
+
     # Frozen splash arcs and detached spray on either side of the two jets.
     rng = np.random.default_rng(2189)
     count = 4800
@@ -358,7 +369,7 @@ def changbai_details(scene):
     for obj in list(scene.objects):
         if obj.type != 'MESH' or not obj.active_material:
             continue
-        if obj.parent and obj.parent.name.startswith(('瀑口 ·', '河槽与潭边', '二道白河', '泉滩 ·')):
+        if obj.parent and obj.parent.name.startswith(('瀑口 ·', '河槽与潭边', '二道白河', '泉滩 ·', '苔岩')):
             rocks.add(obj.active_material)
         if not obj.name.startswith('长白瀑布 · 水帘'):
             continue
@@ -398,7 +409,19 @@ def changbai_details(scene):
             relief(tree, bsdf, strata, .27, .76 if mat in rocks else .44, -1360)
             if mat in rocks:
                 tree.links.new(base.links[0].from_socket, bsdf.inputs['Emission Color'])
-                bsdf.inputs['Emission Strength'].default_value = .29
+                bsdf.inputs['Emission Strength'].default_value = .47 if mat.name.startswith('苔岩') else .29
+        elif mat.name.startswith('岳桦 · 林叶') and base.is_linked:
+            # Diffuse light transmitted through a thin leaf on backlit slopes.
+            tree.links.new(base.links[0].from_socket, bsdf.inputs['Emission Color'])
+            bsdf.inputs['Emission Strength'].default_value = .18
+        elif mat.name.startswith('绿渊潭 · 悬泉'):
+            threads = field(tree, (5.4, 4.8, .42), -1030, '飞流细丝', 4, .34)
+            white = ramp(tree, threads, -1030, [
+                (.3, (.29, .37, .43)), (.69, (1, 1, 1)), (.51, (.72, .84, .88))])
+            tree.links.new(white, base)
+            tree.links.new(white, bsdf.inputs['Emission Color'])
+            bsdf.inputs['Emission Strength'].default_value = .46
+            relief(tree, bsdf, threads, .065, .4, -1080)
         elif mat.name.startswith('长白瀑布 · 水帘'):
             threads = field(tree, (2.8, 2.4, .19), -950, '竖向水丝', 4, .43)
             mist = field(tree, (.63, .54, .38), -1480, '水沫', 4, .74)
@@ -416,6 +439,11 @@ def changbai_details(scene):
             flecks = ramp(tree, foam, -950, [(.30, (.21,.26,.30)), (.72, (1.28,1.14,1.05))])
             tint(tree, base, flecks, .8, -950)
             relief(tree, bsdf, foam, .21, .69, -1290)
+        elif mat.name.startswith(('银环湖 · 湖面', '绿渊潭 · 潭面')):
+            ripples = field(tree, (.48, 1.7, .11), -1300, '林下涟漪', 5, .33)
+            relief(tree, bsdf, ripples, .048, .39, -1110)
+            bsdf.inputs['Roughness'].default_value = .118
+            bsdf.inputs['IOR'].default_value = 1.337
         elif mat.name.startswith('天池 · 岸线'):
             wind = field(tree, (.0016, .0036, .001), -1180, '风区与云影', 5, .43)
             ripples = field(tree, (.018, .064, .005), -1820, '风浪', 4, .36)
@@ -426,6 +454,16 @@ def changbai_details(scene):
             bsdf.inputs['Roughness'].default_value = .152
             bsdf.inputs['IOR'].default_value = 1.337
     water_mist(scene)
+    if any(obj.name.startswith('绿渊潭 · 悬泉') for obj in scene.objects):
+        # Local bounce from open sky and pond, scoped to the shadowed face.
+        fill = bpy.data.lights.new('绿渊潭 · 漫反射', 'AREA')
+        fill.energy, fill.shape, fill.size = 6700, 'DISK', 25
+        fill.color = (.82,.93,1)
+        obj = bpy.data.objects.new(fill.name, fill)
+        scene.collection.objects.link(obj)
+        obj.location = (153,6120,-424)
+        obj.rotation_euler = (Vector((128,6099,-440))-obj.location).to_track_quat('-Z','Y').to_euler()
+        obj.visible_glossy = False
 
 
 def daylight(scene, emei):
@@ -506,7 +544,7 @@ def render_settings(scene, args, emei):
     cycles.max_bounces = 5
     cycles.diffuse_bounces = 2
     cycles.glossy_bounces = 3
-    cycles.transparent_max_bounces = 12
+    cycles.transparent_max_bounces = 12 if emei else 32
     scene.view_settings.view_transform = 'AgX'
     scene.view_settings.look = 'AgX - Medium High Contrast'
     scene.view_settings.exposure = .42 if emei else .18

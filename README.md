@@ -2,7 +2,7 @@
 
 [进入网页版](https://ironadd.github.io/changbaishan-3d/)　·　[下载 Blender 工程与 GLB](https://github.com/ironadd/changbaishan-3d/releases/latest/download/changbaishan-3d-models.zip)　·　[发行记录](https://github.com/ironadd/changbaishan-3d/releases)
 
-从北坡观景台俯瞰天池，沿湖岸寻找闼门下泄的乘槎河。再到聚龙温泉群，穿过谷地里的木栈道，到长白瀑布前看水雾。
+从北坡观景台俯瞰天池，沿湖岸寻找闼门下泄的乘槎河。再到聚龙温泉群，穿过谷地里的木栈道，到长白瀑布前看水雾。沿岳桦林中的木阶走向银环湖，最后在绿渊潭边看溪流从岩壁上分股落下。
 
 [![长白山 · 天池与北坡 ｜ Changbai Mountain 实际模型渲染](docs/preview.jpg)](https://ironadd.github.io/changbaishan-3d/)
 
@@ -10,21 +10,32 @@
 
 ## 取景点与游览路线
 
-[天池全景](https://ironadd.github.io/changbaishan-3d/#tianchi)　·　[北坡观景台](https://ironadd.github.io/changbaishan-3d/#terrace)　·　[西侧山脊](https://ironadd.github.io/changbaishan-3d/#ridge)　·　[天池水面](https://ironadd.github.io/changbaishan-3d/#lakeside)　·　[闼门与乘槎河](https://ironadd.github.io/changbaishan-3d/#outlet)　·　[聚龙温泉群](https://ironadd.github.io/changbaishan-3d/#julong)　·　[观瀑栈道](https://ironadd.github.io/changbaishan-3d/#fallsWalk)　·　[长白瀑布](https://ironadd.github.io/changbaishan-3d/#waterfall)
+直接开始徒步　[北坡登顶](https://ironadd.github.io/changbaishan-3d/#summitPath/walk/1/0) · [聚龙泉](https://ironadd.github.io/changbaishan-3d/#julong/walk/2/0) · [岳桦林](https://ironadd.github.io/changbaishan-3d/#birches/walk/3/0)
 
-「北坡登顶栈道」约 122 米。「聚龙泉至长白瀑布」约 600 米，经过人工设计的折返段。两条路线分别位于山顶与河谷，切换时镜头会跳转。 距离按模型里的路径计算，和景区实际里程有差异。
+| 徒步段 | 模型长度 | 这一带的取景点 |
+|---|---:|---|
+| 北坡登顶栈道 | 122 米 | [天池全景](https://ironadd.github.io/changbaishan-3d/#tianchi) · [登顶木阶](https://ironadd.github.io/changbaishan-3d/#summitPath) · [北坡观景台](https://ironadd.github.io/changbaishan-3d/#terrace) · [西侧山脊](https://ironadd.github.io/changbaishan-3d/#ridge) · [天池水面](https://ironadd.github.io/changbaishan-3d/#lakeside) · [闼门与乘槎河](https://ironadd.github.io/changbaishan-3d/#outlet) |
+| 聚龙泉至长白瀑布 | 600 米 | [聚龙温泉群](https://ironadd.github.io/changbaishan-3d/#julong) · [二道白河木桥](https://ironadd.github.io/changbaishan-3d/#baihe) · [观瀑栈道](https://ironadd.github.io/changbaishan-3d/#fallsWalk) · [长白瀑布](https://ironadd.github.io/changbaishan-3d/#waterfall) |
+| 岳桦林至绿渊潭 | 690 米 | [岳桦林栈道](https://ironadd.github.io/changbaishan-3d/#birches) · [银环湖](https://ironadd.github.io/changbaishan-3d/#yinhuan) · [绿渊潭](https://ironadd.github.io/changbaishan-3d/#lvyuantan) · [潭畔观瀑台](https://ironadd.github.io/changbaishan-3d/#jadeFalls) |
+
+1.2.0 提供 14 个机位和 3 段独立栈道，共 16 个沿线停靠点。路线切换会跳到另一段的入口。长度按场景中的三维路径计算，与景区实际里程有差异。俯瞰和水面机位可通过巡游或取景点列表访问。
 
 - 在支持 WebGL 2 的浏览器里拖动旋转，滚轮或双指缩放。按左右方向键切换机位，按 `H` 隐藏或恢复界面。可复制地址分享当前机位。
 - 「巡游」会依次飞往不同景点，拖动即可中断。可切换日出、晴昼和晚霞，调整云量和积雪。
-- 「徒步」沿预设路线移动，可选「自动前行」，也可拖动高度曲线跳到途中。用 `W` 或 `S` 前后走，`Shift` 加速，拖动环顾，`Esc` 退出。手机可长按方向按钮。
+- 在「徒步」中选线路，再选站点或拖动高程图。展开「路线图」可看方位、当前位置、距离和累计爬升。停下后可复制地址，下次打开能从附近继续走。
+- 按 `W`、`S` 前进后退，`A`、`D` 在路面内左右各横移最多 0.68 米。拖动环顾，`Shift` 加速，`Esc` 退出。手机可长按箭头，也可选「自动前行」。环境音默认关闭，点扬声器可开启风声和脚步声。
 
 ## 地标与参考
 
 在北坡谷地重建约 1,248 米的乘槎河段，长白瀑布按约 68 米落差塑造。网页版用水面反光、岸边色带、火山岩层、瀑布飞沫和泉口蒸汽区分沿途景观。湖色依据离岸距离等因素调制，没有实测水深。池群的位置、数目和矿物色带为示意，河床剖面、山石和栈道有艺术调整。
 
+[![绿渊潭与岩壁上的飞瀑](docs/jade.jpg)](https://ironadd.github.io/changbaishan-3d/#lvyuantan)
+
 [![长白瀑布与飞雾，Blender Cycles 渲染](docs/waterfall.jpg)](https://ironadd.github.io/changbaishan-3d/#waterfall)
 
 水系与落差参考[吉林省地震局](https://dzj.jl.gov.cn/ztzl/cbshsztbd/zbstchsdl/)和[长白山管委会](https://www.changbaishan.gov.cn/zjzbs/lyzy/201612/t20161229_208418.html)。观瀑路线与景观对照了[管委会北坡图文](https://www.changbaishan.gov.cn/zbsly/lyzn/bpgl/202007/t20200709_210136.html)、[景区资料](https://www.cbmt.com.cn/wap/index.php/cn/Product/view/id/39.html)和[北坡沿途照片](https://www.hichinaguide.com/zh/changbai-mountain/north-slope/)。
+
+小天池的湖盆尺度、岸边岳桦和「銀環湖」题石参考[长白山管委会的小天池图集](https://www.changbaishan.gov.cn/zbsly/jqjd/bjq/201701/t20170104_210246.html)。绿渊潭按[吉林省文化和旅游厅的介绍](https://whhlyt.jl.gov.cn/ztzl/jlslyxlhxj/jfjymstyy/202505/t20250523_9238834.html)表现约 26 米的落差，潭色和分股水流参考[北坡景观照片](https://www.hichinaguide.com/zh/changbai-mountain/north-slope/)。这两处水体直径仅有几十米，原始高程难以还原岸线。模型在北坡谷地重塑了两处湖盆和岩壁，湖盆位置、相对高差、林木与步道走向均为示意。
 
 在线场景覆盖约 36.9 × 36.9 千米，以 [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) 约 30 米间距的数字表面模型为基础，投影至局部平面，重采样至 24 米间距。近景细分和程序纹理增加了视觉细节，原始测量精度没有提高。
 
@@ -32,7 +43,7 @@
 
 ## 下载与编辑
 
-解压发行包，用 Blender 5.3 打开 `changbaishan-3d.blend`，按数字键盘 0 进入相机视图，按 F12 渲染。贴图已内嵌。也可单独导入 `changbaishan-3d.glb`，内含 8 个预设相机，约 158.4 万个三角面。GLB 中 +X 朝东、+Y 朝上、−Z 朝北，每单位为一米，原点高程取 2,189 米。
+解压发行包，用 Blender 5.3 打开 `changbaishan-3d.blend`，按数字键盘 0 进入相机视图，按 F12 渲染。贴图已内嵌。也可单独导入 `changbaishan-3d.glb`，内含 14 个预设相机，约 236.1 万个三角面。GLB 中 +X 朝东、+Y 朝上、−Z 朝北，每单位为一米，原点高程取 2,189 米。
 
 GLB 包含近景与标准材质。Blender 另配灯光、天空与远景山体。下载模型为静态版本，动态天气、粒子与交互逻辑保留在网页版中。
 
@@ -47,7 +58,7 @@ npm ci
 npm run dev
 ```
 
-`npm test` 检查地形、网格索引、步行净空及横竖屏机位间的路径。`npm run build` 先运行测试，再将可部署的网页写入 `dist/`。
+`npm test` 检查地形、网格索引、364 条横竖屏机位间的飞行路径和三段徒步路线。沿线每 5 厘米核对相机高度与障碍物，每 20 厘米在中线及左右各 68 厘米的位置检查膝、胸、眼三种高度与场景三角面的间距。`npm run build` 先运行测试，再将可部署的网页写入 `dist/`。
 
 ```sh
 npm run export

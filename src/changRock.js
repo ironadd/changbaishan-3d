@@ -148,7 +148,15 @@ export function addStones(scene, height, random, season, noise, onTrail) {
     place(x, y, -front, r * 1.37, r * (0.59 + random() * 0.48), r * (mid ? 0.48 : 0.92), true);
   }
   // The outcrop at the lip divides the stream into two unequal falls.
-  place(LIP[0] - 1.5, LIP[1] - 0.46, LIP[2] + 1.08, 2.35, 2.84, 3.21, true);
+  place(
+    LIP[0] - 1.5,
+    ground(height, LIP[0] - 1.5, LIP[2] + 1.08) - 0.12,
+    LIP[2] + 1.08,
+    2.35,
+    3.97,
+    3.21,
+    true,
+  );
   flush('瀑口 · 节理岩壁', ledge);
   for (let i = 0; i < 1800; i++) {
     const d = Math.round(i < 675 ? 3136 + random() * 130 : 2050 + random() * 1405);

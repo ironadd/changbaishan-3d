@@ -1,3 +1,4 @@
+import { buildGrove } from './changGrove.js';
 import { addLake, windMap } from './changLake.js';
 import { addRiver, OUTLET } from './changRiver.js';
 import { buildWalk } from './changWalk.js';
@@ -21,6 +22,7 @@ export function buildLandmarks({ scene, height, random, sunDir, skyColor, season
   const valley = buildValleyWalk(scene, height, random, obstacles);
   const updateSprings = buildThermal(scene, height, random, uniforms);
   const updateStones = addStones(scene, height, random, season, uniforms.uWind, valley.walkwayHeight);
+  const grove = buildGrove(scene, height, random, obstacles, uniforms);
   const views = [
     {
       id: 'tianchi',
@@ -74,24 +76,81 @@ export function buildLandmarks({ scene, height, random, sunDir, skyColor, season
     eye: [sx, sy + 2.2, sz],
     target: [-151, -241.2, -3539],
   };
+  const eye = ([x, y, z], offset = 1.77) => [x, y + offset, z];
   let sky;
   return {
     views: [
       stations.tianchi,
+      {
+        id: 'summitPath',
+        name: '登顶木阶',
+        desc: '沿着木阶向上，越过铺满火山碎石的山坡，前方就是天池北岸。',
+        eye: eye(walk[110]),
+        target: eye(walk[145], 1.55),
+      },
       stations.terrace,
       stations.ridge,
       stations.lakeside,
       stations.outlet,
       spring,
+      {
+        id: 'baihe',
+        name: '二道白河木桥',
+        desc: '站在木桥上，逆着白色的急流望向上游。两岸大大小小的岩块将水流分开。',
+        eye: eye(valley.walk[338], 1.93),
+        target: [-216, -233.4, -3462],
+      },
       valley.view,
       stations.waterfall,
+      ...grove.views,
     ],
     walk,
     obstacles,
-    walkwayHeight: (x, z) => walkwayHeight(x, z) ?? valley.walkwayHeight(x, z),
+    walkwayHeight: (x, z) =>
+      walkwayHeight(x, z) ?? valley.walkwayHeight(x, z) ?? grove.walkwayHeight(x, z),
     trails: [
-      { name: '北坡登顶栈道', walk, viewId: 'terrace' },
-      { name: '聚龙泉至长白瀑布', walk: valley.walk, viewId: 'julong' },
+      {
+        name: '北坡登顶栈道',
+        walk,
+        viewId: 'terrace',
+        viewIds: ['tianchi', 'summitPath', 'terrace', 'lakeside', 'ridge', 'outlet'],
+        stops: [
+          ['栈道入口', 0],
+          ['登顶木阶', walk[110]],
+          ['山脊缓台', walk[233]],
+          ['北坡观景台', 1],
+        ],
+      },
+      {
+        name: '聚龙泉至长白瀑布',
+        walk: valley.walk,
+        viewId: 'julong',
+        viewIds: ['julong', 'baihe', 'fallsWalk', 'waterfall'],
+        aim: [-454, -53, -3139],
+        stops: [
+          ['温泉入口', 0],
+          ['聚龙温泉群', valley.walk[62]],
+          ['二道白河木桥', valley.walk[338]],
+          ['折返坡', 0.43],
+          ['观瀑栈道', 0.75],
+          ['长白瀑布', 1],
+        ],
+      },
+      {
+        name: '岳桦林至绿渊潭',
+        walk: grove.walk,
+        viewId: 'birches',
+        viewIds: grove.views.map((v) => v.id),
+        aim: [128, -442, -6102],
+        stops: [
+          ['岳桦林入口', 0],
+          ['林间木阶', grove.walk[280]],
+          ['银环湖题石', grove.walk[678]],
+          ['林间谷地', grove.walk[1150]],
+          ['绿渊潭东岸', grove.walk[1950]],
+          ['潭畔观瀑台', 1],
+        ],
+      },
     ],
     update(seconds, camera) {
       sky ??= scene.getObjectByName('Atmosphere')?.material?.uniforms;
@@ -105,6 +164,7 @@ export function buildLandmarks({ scene, height, random, sunDir, skyColor, season
       updateStones(camera);
       valley.update(camera);
       updateSprings(camera);
+      grove.update(camera);
     },
   };
 }
