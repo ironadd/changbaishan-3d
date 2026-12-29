@@ -15,7 +15,7 @@ function lighting(scene, renderer, skyColor, sunDir) {
   const hemi = new T.HemisphereLight(0xcae4fc, 0x746d61, 1.35);
   const fill = new T.DirectionalLight(0xa3c6ec, 0.5);
   fill.position.set(-0.43, 0.63, -0.87);
-  const shadowExtent = isEmei ? 172 : 230;
+  const shadowExtent = isEmei ? 172 : 368;
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -shadowExtent,
@@ -70,7 +70,7 @@ function lighting(scene, renderer, skyColor, sunDir) {
         : [0.98, 0.101, 0.15];
     sunDir.set(x, y, z).normalize();
     if (isEmei) sun.target.position.set(0, 12, 13);
-    else if (water) sun.target.position.set(-440, -46, -3130);
+    else if (water) sun.target.position.set(-305, -133, -3365);
     else sun.target.position.set(775, 425, -2206);
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 1280);
     sun.intensity = day ? 2.74 : eve ? 2.76 : 3.67;
@@ -161,7 +161,7 @@ async function start() {
       Number(options.mode === 'sunset'),
     );
     camera.updateMatrixWorld();
-    site.update?.(seconds, camera);
+    site.update?.(seconds, camera, options);
     // The offscreen cloud pass can consume the one-shot shadow flag.
     const shadows = renderer.shadowMap.needsUpdate;
     options.highQuality = quality.checked;

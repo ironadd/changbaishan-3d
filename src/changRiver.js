@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { waterMaterial } from './changLake.js';
+import { springGrade } from './changThermal.js';
 
 // Local eastings (x) at successive northings (-z), inferred from the DEM trough.
 // Subpixel bends, widths and channel elevations are illustrative refinements.
@@ -50,6 +51,10 @@ const controls = [
   [3466, -212],
   [3500, -188],
   [3550, -183],
+  [3595, -174],
+  [3640, -139],
+  [3676, -74],
+  [3710, -30],
 ];
 // [northing, water level, half-width] in metres.
 const profile = [
@@ -86,7 +91,12 @@ const profile = [
   [3422, -231, 7],
   [3466, -235, 9],
   [3500, -238, 9],
-  [3550, -248, 10],
+  [3530, -243.8, 7],
+  [3550, -246.5, 8],
+  [3595, -251, 8],
+  [3640, -255, 9],
+  [3676, -258, 8],
+  [3710, -271, 8],
 ];
 const { lerp, smoothstep } = T.MathUtils;
 
@@ -109,12 +119,16 @@ function section(d) {
     b = profile[j],
     f = (d - a[0]) / (b[0] - a[0]);
   const y = lerp(a[1], b[1], f);
-  const w = lerp(a[2], b[2], f) * (1 + 0.075 * Math.sin(0.29 * d) + 0.08 * Math.cos(0.106 * d));
+  const downstream = smoothstep(d, 3170, 3210);
+  const w =
+    lerp(a[2], b[2], f) *
+    (1 + 0.075 * Math.sin(0.29 * d) + 0.08 * Math.cos(0.106 * d)) *
+    (1 - downstream * (0.26 + 0.091 * Math.cos(d * 0.128) + 0.04 * Math.sin(d * 0.063)));
   return { x, y, w };
 }
 
 const sections = [];
-for (let d = 1980; d <= 3550; d++) sections[d] = section(d);
+for (let d = 1980; d <= 3710; d++) sections[d] = section(d);
 
 export function riverSection(northing) {
   return sections[Math.round(northing)];
@@ -124,7 +138,8 @@ export function riverSection(northing) {
 // Use the very same cross sections for channel, plunge pool and water surface.
 export function channelHeight(x, z, h) {
   const d = -z;
-  if (x < -620 || x > -100 || d <= 1980 || d >= 3550) return h;
+  if (x < -620 || x > 60 || d <= 1980 || d >= 3710) return h;
+  if (d > 3505 && d < 3585 && x > -185 && x < -121) h = springGrade(x, z, h);
   const k = Math.floor(d),
     a = sections[k],
     b = sections[k + 1],
@@ -137,11 +152,12 @@ export function channelHeight(x, z, h) {
   const outer = lateral - w;
   const mask =
     smoothstep(d, 1990, 2031) *
-    (1 - smoothstep(d, 3480, 3550)) *
+    (1 - smoothstep(d, 3668, 3710)) *
     (1 - smoothstep(outer, 5, 20 + cliff * 38));
   if (mask <= 0) return h;
   const noise = Math.sin(d * 0.853 + x * 0.211) * 0.63 + Math.cos(x * 0.93 - d * 0.382) * 0.51;
-  const bed = y - 1.65 + 3.9 * smoothstep(outer, -4.5, 4) + 0.36 * noise;
+  const broken = smoothstep(d, 3170, 3220);
+  const bed = y - 1.65 + 3.9 * smoothstep(outer, -4.5, 4) + (0.36 + 0.29 * broken) * noise;
   const bank = Math.max(bed, lerp(bed, h, smoothstep(outer, 2.5, 20)));
   const shelf = y + 1.5 + (0.47 + 0.23 * noise) * Math.max(0, outer);
   const rock = Math.max(bank, lerp(bed, shelf, cliff * smoothstep(outer, 1, 7)));
@@ -163,11 +179,12 @@ const current = /* glsl */ `
     float ring = .5 + .5*sin(1.74*radius - 3.2*t + 3.1*flow.b);
     float splash = (1. - smoothstep(4., 27., radius + 6.*(chop.y-.5)))
                    * (.48 + .42*chop.a + .26*ring);
-    float foam = max(splash, wake * (.31 + rapid * .69));
+    float foam = max(splash*.76, wake * (.13 + rapid * .42));
     float day = .09 + .91 * smoothstep(-.12,.45,uSun.y);
-    vec3 color = mix(vec3(.019,.146,.173), vec3(.080,.272,.276), chop.r);
-    color = mix(color, vec3(.76,.89,.91), clamp(foam + .11*flow.g, 0., 1.));
-    return vec4(color * day + .08 * uSky, 1.);
+    vec3 color = mix(vec3(.018,.074,.082), vec3(.058,.145,.148), chop.r);
+    color = mix(color,vec3(.102,.101,.081),smoothstep(.43,.78,crossRiver)*.56);
+    color = mix(color, vec3(.67,.78,.81), clamp(foam + .034*flow.g, 0., 1.));
+    return vec4(color * day + .035 * uSky, 1.);
   }`;
 
 const curtain = /* glsl */ `
@@ -279,12 +296,15 @@ export function addRiver(scene, uniforms, random) {
     const mesh = strip(
       name,
       end - start,
-      6,
+      12,
       (u, v) => {
         const d = Math.round(lerp(start, end, v));
         const { x, y, w } = sections[d];
         const dx = (u * 2 - 1) * (w + 2.8);
-        return [x + dx, y, -d, d];
+        const bank = smoothstep(Math.abs(dx), w * 0.6, w + 2.65);
+        const swash = 0.081 * Math.sin(d * 1.3 + dx * 0.77) + 0.065 * Math.sin(d * 0.72 - dx * 1.31);
+        const sink = smoothstep(d, 3165, 3210);
+        return [x + dx, y + sink * (swash - 0.38 - 1.36 * bank), -d, d];
       },
       water,
     );
@@ -292,7 +312,7 @@ export function addRiver(scene, uniforms, random) {
   }
   reach('闼门至瀑顶', 2017, TOP);
   // Tuck the end under the unmodified DEM to avoid a visible cut edge.
-  reach('瀑底与下游河谷', TOP + 4, 3510);
+  reach('瀑底与下游河谷', TOP + 4, 3706);
 
   // Ballistic descent: distance travelled grows quadratically with flight time.
   // Staggered sheets keep the silhouette broken when seen from the side.
@@ -308,10 +328,11 @@ export function addRiver(scene, uniforms, random) {
   `,
   );
   for (const [offset, width, speed, drift] of [
-    [0, 8, 16, 1],
-    [-3, 4.6, 20, -2],
-    [3.7, 4.3, 18, 3],
-    [6.5, 1.7, 14, 6],
+    [-4.6, 2.9, 13.5, 1.25],
+    [-4.3, 2.05, 15.1, 0.6],
+    [3.1, 4.2, 17.7, 0.1],
+    [4.9, 2.4, 20.2, -1.4],
+    [1.8, 2.3, 18.9, -0.6],
   ]) {
     const sheet = strip(
       '长白瀑布 · 水帘',
@@ -319,7 +340,8 @@ export function addRiver(scene, uniforms, random) {
       28,
       (u, t) => {
         const vein = Math.cos(u * 13.74 + offset) + 0.5 * Math.sin(u * 38.1);
-        const x = LIP[0] + offset + (u * 2 - 1) * width * (1 + 0.25 * t) + drift * t + vein * t * 0.48;
+        const x =
+          LIP[0] + offset + (u * 2 - 1) * width * (1 + 0.52 * t * t) + drift * t + vein * t * 0.48;
         const y = LIP[1] + 0.08 - t * t * (DROP + 1.1);
         const z = LIP[2] + 0.26 - (speed + 1.74 * vein) * t;
         return [x, y, z, t];

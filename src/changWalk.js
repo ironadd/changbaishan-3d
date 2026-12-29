@@ -10,11 +10,24 @@ const HALF = 1.67,
   DEPTH = 4.2;
 
 // Generated, tileable luminance maps. The per-instance tint varies by plank.
-function grainTexture(rand, stone = false) {
+export function grainTexture(rand, stone = false) {
   const width = 512,
     height = 256;
   const bytes = new Uint8Array(width * height * 4);
   const bands = Float32Array.from({ length: height }, () => rand() - 0.5);
+  const flecks = stone ? Float32Array.from({ length: 64 * 64 }, rand) : null;
+  function mineral(u, v) {
+    const i = Math.floor(u),
+      j = Math.floor(v);
+    const x = u - i,
+      y = v - j;
+    const at = (a, b) => flecks[(a & 63) + 64 * (b & 63)];
+    return T.MathUtils.lerp(
+      T.MathUtils.lerp(at(i, j), at(i + 1, j), x),
+      T.MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), x),
+      y,
+    );
+  }
   for (let j = 0; j < height; j++) {
     const v = j / height;
     for (let i = 0; i < width; i++) {
@@ -30,8 +43,10 @@ function grainTexture(rand, stone = false) {
       const speckle = rand() - 0.5;
       const value = stone
         ? 186 +
-          91 * speckle +
-          20 * Math.sin(113 * v + 14 * Math.cos(18.85 * u)) +
+          86 * speckle +
+          43 * (mineral(u * 16, v * 16) - 0.5) +
+          29 * (mineral(u * 64, v * 64) - 0.5) +
+          8 * Math.cos(17 * u + 14 * v + 4 * mineral(u * 8, v * 8)) +
           (rand() < 0.09 ? -80 : 0)
         : 199 + grain + 32 * speckle - 28 * Math.pow(2 * v - 1, 18);
       const index = 4 * (i + j * width);
@@ -49,7 +64,7 @@ function grainTexture(rand, stone = false) {
   return map;
 }
 
-function makeBatch(group, geometry, material, name) {
+export function makeBatch(group, geometry, material, name) {
   const entries = [];
   const axis = new T.Vector3(1, 0, 0);
   function beam(a, b, width, depth, color, light = 1) {
@@ -247,7 +262,7 @@ function stele(group, random, deck, obstacles) {
   const marker = new T.Mesh(
     geometry,
     new T.MeshStandardMaterial({
-      color: 0xb4aaa0,
+      color: 0xc6c5bf,
       map: stoneMap,
       bumpMap: stoneMap,
       bumpScale: 0.018,
@@ -257,7 +272,7 @@ function stele(group, random, deck, obstacles) {
   marker.receiveShadow = marker.castShadow = true;
   const footing = new T.Mesh(
     new T.BoxGeometry(1.64, 0.15, 0.84),
-    new T.MeshStandardMaterial({ map: stoneMap, color: 0x706b65 }),
+    new T.MeshStandardMaterial({ map: stoneMap, color: 0x464544 }),
   );
   footing.position.y = 0.075;
   stone.add(marker, footing);
@@ -281,8 +296,8 @@ function stele(group, random, deck, obstacles) {
         [...word].forEach((character, i) => ctx.fillText(character, u, v + i * size + dy));
       }
     }
-    inscription('天池', 288, 218, 286);
-    inscription('长白山', 77, 456, 65);
+    inscription('天池', 213, 221, 296);
+    inscription('长白山', 429, 181, 64);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;

@@ -49,8 +49,8 @@ def load_model(path):
     if notice:
         bpy.data.texts.new("LICENSE & DATA").write(notice)
     cameras = [obj for obj in scene.objects if obj.type == 'CAMERA']
-    if len(cameras) != 6:
-        raise ValueError("Expected six preset cameras in the mountain GLB")
+    if len(cameras) < 6:
+        raise ValueError("Expected at least six preset cameras in the mountain GLB")
     emei = any(c.name == "金顶" for c in cameras)
     main = "金顶" if emei else "天池全景"
     scene.camera = next(c for c in cameras if c.name == main)
@@ -236,6 +236,198 @@ def surface_details(emei):
             tree.links.new(bump.outputs[0], bsdf.inputs["Normal"])
 
 
+def field(tree, scale, y, title, detail=4, distortion=.2):
+    """Anisotropic procedural texture in world metres, continuous across tiles."""
+    xyz = node(tree, 'ShaderNodeNewGeometry', -1570, y)
+    stretch = node(tree, 'ShaderNodeVectorMath', -1370, y)
+    stretch.operation = 'MULTIPLY'
+    stretch.inputs[1].default_value = scale
+    noise = node(tree, 'ShaderNodeTexNoise', -1150, y, title)
+    noise.inputs['Scale'].default_value = 1
+    noise.inputs['Detail'].default_value = detail
+    noise.inputs['Roughness'].default_value = .62
+    noise.inputs['Distortion'].default_value = distortion
+    tree.links.new(xyz.outputs['Position'], stretch.inputs[0])
+    tree.links.new(stretch.outputs[0], noise.inputs[0])
+    return noise.outputs['Fac']
+
+
+def ramp(tree, source, y, stops):
+    palette = node(tree, 'ShaderNodeValToRGB', -850, y)
+    items = palette.color_ramp.elements
+    for i, (p, color) in enumerate(stops):
+        item = items[i] if i < 2 else items.new(p)
+        item.position = p
+        item.color = (*color, 1)
+    tree.links.new(source, palette.inputs[0])
+    return palette.outputs['Color']
+
+
+def tint(tree, socket, color, amount, y):
+    if not socket.is_linked:
+        tree.links.new(color, socket)
+        return
+    combine = node(tree, 'ShaderNodeMixRGB', -440, y)
+    combine.blend_type = 'MULTIPLY'
+    combine.inputs[0].default_value = amount
+    tree.links.new(socket.links[0].from_socket, combine.inputs[1])
+    tree.links.new(color, combine.inputs[2])
+    tree.links.new(combine.outputs[0], socket)
+
+
+def relief(tree, bsdf, source, distance, strength, y):
+    normal = bsdf.inputs['Normal']
+    bump = node(tree, 'ShaderNodeBump', -405, y)
+    bump.inputs['Distance'].default_value = distance
+    bump.inputs['Strength'].default_value = strength
+    if normal.is_linked:
+        tree.links.new(normal.links[0].from_socket, bump.inputs['Normal'])
+    tree.links.new(source, bump.inputs['Height'])
+    tree.links.new(bump.outputs['Normal'], normal)
+
+
+def water_mist(scene):
+    """A single soft-edged scattering volume, densest at the plunge pool."""
+    bpy.ops.mesh.primitive_cube_add(size=2, location=(-454, 3151, -86))
+    mist = bpy.context.object
+    mist.name = '长白瀑布 · 潭底飞雾'
+    mist.scale = (29, 19, 17)
+    mist.display_type = 'WIRE'
+    mat = bpy.data.materials.new('水雾 · 飞溅与扩散')
+    mist.data.materials.append(mat)
+    tree = mat.node_tree
+    tree.nodes.clear()
+    coords = node(tree, 'ShaderNodeTexCoord', -1570, 680)
+    radius = node(tree, 'ShaderNodeVectorMath', -1280, 680)
+    radius.operation = 'DISTANCE'
+    radius.inputs[1].default_value = (.5, .5, .35)
+    tree.links.new(coords.outputs['Generated'], radius.inputs[0])
+    falloff = node(tree, 'ShaderNodeMapRange', -980, 680)
+    falloff.inputs['From Min'].default_value = .04
+    falloff.inputs['From Max'].default_value = .49
+    falloff.inputs['To Min'].default_value = .12
+    falloff.inputs['To Max'].default_value = 0
+    falloff.interpolation_type = 'SMOOTHSTEP'
+    tree.links.new(radius.outputs['Value'], falloff.inputs[0])
+    whorls = field(tree, (.115, .122, .084), 130, '雾团', 3)
+    wisps = ramp(tree, whorls, 130, [(.345, (.02,)*3), (.68, (1.1,)*3)])
+    density = node(tree, 'ShaderNodeMath', -520, 450)
+    density.operation = 'MULTIPLY'
+    tree.links.new(falloff.outputs[0], density.inputs[0])
+    tree.links.new(wisps, density.inputs[1])
+    volume = node(tree, 'ShaderNodeVolumePrincipled', -250, 480)
+    volume.inputs['Color'].default_value = (.94, .98, 1, 1)
+    volume.inputs['Emission Color'].default_value = (.7, .85, 1, 1)
+    tree.links.new(density.outputs[0], volume.inputs['Density'])
+    glow = node(tree, 'ShaderNodeMath', -480, 100)
+    glow.operation = 'MULTIPLY'
+    glow.inputs[1].default_value = .27
+    tree.links.new(density.outputs[0], glow.inputs[0])
+    tree.links.new(glow.outputs[0], volume.inputs['Emission Strength'])
+    output = node(tree, 'ShaderNodeOutputMaterial', 80, 480)
+    tree.links.new(volume.outputs[0], output.inputs['Volume'])
+
+    # Frozen splash arcs and detached spray on either side of the two jets.
+    rng = np.random.default_rng(2189)
+    count = 4800
+    age = rng.random(count)
+    side = rng.choice([-1., 1.], count)
+    angle = rng.uniform(0, 2*np.pi, count)
+    spread = (4+13*rng.random(count))*age
+    x = -454 + side*4.6 + spread*np.cos(angle) + rng.normal(0, 2, count)
+    y = 3148 + spread*np.sin(angle) + rng.normal(0, 2, count)
+    z = -90 + 4*age*(1-age)*rng.gamma(1.55, 3., count)
+    # Tetrahedrons share a single mesh and material, independent of camera.
+    template = np.array([[0,0,1.7], [1,0,-.55], [-.5,.87,-.55], [-.5,-.87,-.55]])
+    points = np.column_stack((x,y,z))[:,None,:] + template * rng.uniform(.018,.115,(count,1,1))
+    tri = np.array([[0,1,2], [0,2,3], [0,3,1], [1,3,2]]) + 4*np.arange(count)[:,None,None]
+    mesh = bpy.data.meshes.new('瀑底飞沫')
+    mesh.from_pydata(points.reshape((-1,3)).tolist(), [], tri.reshape((-1,3)).tolist())
+    mesh.update()
+    scene.collection.objects.link(bpy.data.objects.new('长白瀑布 · 飞沫', mesh))
+    drops = bpy.data.materials.new('泡沫 · 散射')
+    mesh.materials.append(drops)
+    bsdf = next(n for n in drops.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Emission Color'].default_value = (.68,.84,1,1)
+    bsdf.inputs['Emission Strength'].default_value = .55
+
+
+def changbai_details(scene):
+    """Enhance the imported geometry without altering the source GLB or camera rigs."""
+    rocks = set()
+    for obj in list(scene.objects):
+        if obj.type != 'MESH' or not obj.active_material:
+            continue
+        if obj.parent and obj.parent.name.startswith(('瀑口 ·', '河槽与潭边', '二道白河', '泉滩 ·')):
+            rocks.add(obj.active_material)
+        if not obj.name.startswith('长白瀑布 · 水帘'):
+            continue
+        # Break up the parallel edges of the GLB strips. Keep the lip fixed
+        # and let the two main streams fan out as gravity accelerates them.
+        mesh = obj.data
+        points = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+        mesh.vertices.foreach_get('co', points.ravel())
+        x, y, z = points.T
+        t = np.sqrt(np.clip((-22-z)/68, 0, 1))
+        direction = np.sign(np.mean(x)+454)
+        mid = float(np.mean(x))
+        x += (direction * 1.95 * np.sin(2.78*t)
+              + (x-mid)*(.28*t*t-.11)
+              + t*(.49*np.sin(x*1.18+z*.38) + .34*np.cos(z*.89+mid) + .22*np.sin(x*8.4+z*1.3)))
+        y += t*(.68*np.sin(z*.27+x*1.53) + .35*np.cos(z*.86-x*.96))
+        mesh.vertices.foreach_set('co', points.ravel())
+        mesh.update()
+        mesh.shade_smooth()
+
+    for mat in list(bpy.data.materials):
+        if not mat.node_tree:
+            continue
+        tree = mat.node_tree
+        bsdf = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if not bsdf:
+            continue
+        base = bsdf.inputs['Base Color']
+        if mat in rocks or mat.name.startswith('山体'):
+            strata = field(tree, (.37, .43, 1.12), -1040, '火山岩层', 5, .41)
+            grain = field(tree, (2.1, 1.8, 3.9), -1650, '细碎岩纹', 3)
+            bands = ramp(tree, strata, -1040, [
+                (.25, (.19, .21, .24)), (.72, (1.54, 1.42, 1.29)),
+                (.435, (.46, .48, .52)), (.52, (1.03, .93, .81))])
+            tint(tree, base, bands, .91 if mat in rocks else .39, -1040)
+            relief(tree, bsdf, grain, .085, .61, -1650)
+            relief(tree, bsdf, strata, .27, .76 if mat in rocks else .44, -1360)
+            if mat in rocks:
+                tree.links.new(base.links[0].from_socket, bsdf.inputs['Emission Color'])
+                bsdf.inputs['Emission Strength'].default_value = .29
+        elif mat.name.startswith('长白瀑布 · 水帘'):
+            threads = field(tree, (2.8, 2.4, .19), -950, '竖向水丝', 4, .43)
+            mist = field(tree, (.63, .54, .38), -1480, '水沫', 4, .74)
+            white = ramp(tree, threads, -950, [
+                (.29, (.15, .26, .35)), (.71, (1, 1, 1)), (.51, (.66, .83, .96))])
+            tree.links.new(white, base)
+            tree.links.new(white, bsdf.inputs['Emission Color'])
+            bsdf.inputs['Emission Strength'].default_value = .36
+            bsdf.inputs['Roughness'].default_value = .31
+            alpha = ramp(tree, mist, -1480, [(.31, (.10,)*3), (.67, (1,)*3)])
+            tree.links.new(alpha, bsdf.inputs['Alpha'])
+            relief(tree, bsdf, threads, .11, .62, -1080)
+        elif mat.name.startswith(('瀑底与下游', '闼门至瀑顶', '聚龙泉 · 泉眼')):
+            foam = field(tree, (1.12, .82, .74), -970, '回流与漩涡', 5, .83)
+            flecks = ramp(tree, foam, -950, [(.30, (.21,.26,.30)), (.72, (1.28,1.14,1.05))])
+            tint(tree, base, flecks, .8, -950)
+            relief(tree, bsdf, foam, .21, .69, -1290)
+        elif mat.name.startswith('天池 · 岸线'):
+            wind = field(tree, (.0016, .0036, .001), -1180, '风区与云影', 5, .43)
+            ripples = field(tree, (.018, .064, .005), -1820, '风浪', 4, .36)
+            patches = ramp(tree, wind, -1160, [
+                (.27, (.26,.36,.52)), (.76, (1.21,1.37,1.42)), (.54, (.67,.78,.91))])
+            tint(tree, base, patches, .84, -1150)
+            relief(tree, bsdf, ripples, 1.27, .43, -1550)
+            bsdf.inputs['Roughness'].default_value = .152
+            bsdf.inputs['IOR'].default_value = 1.337
+    water_mist(scene)
+
+
 def daylight(scene, emei):
     scene.world = bpy.data.worlds.new("金顶晨光" if emei else "天池晴空")
     tree = scene.world.node_tree
@@ -251,7 +443,7 @@ def daylight(scene, emei):
     sky.sun_elevation = altitude
     sky.sun_rotation = azimuth
     sky.aerosol_density = 1.3 if emei else .87
-    env.inputs["Strength"].default_value = .235 if emei else .135
+    env.inputs["Strength"].default_value = .235 if emei else .092
     tree.links.new(sky.outputs[0], env.inputs[0])
     tree.links.new(env.outputs[0], output.inputs[0])
     if emei:
@@ -317,7 +509,7 @@ def render_settings(scene, args, emei):
     cycles.transparent_max_bounces = 12
     scene.view_settings.view_transform = 'AgX'
     scene.view_settings.look = 'AgX - Medium High Contrast'
-    scene.view_settings.exposure = .42 if emei else .29
+    scene.view_settings.exposure = .42 if emei else .18
     scene.render.resolution_x = args.width
     scene.render.resolution_y = round(args.width * 9/16)
     scene.render.resolution_percentage = 100
@@ -352,6 +544,8 @@ def main():
     if emei:
         cloud_sea(scene)
     surface_details(emei)
+    if not emei:
+        changbai_details(scene)
     daylight(scene, emei)
     render_settings(scene, args, emei)
     bpy.ops.object.select_all(action='DESELECT')

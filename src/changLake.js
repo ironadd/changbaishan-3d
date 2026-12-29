@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-const SIZE = 640;
+const SIZE = 800;
 const SPAN = 6400;
 const CELL = SPAN / SIZE;
 
@@ -41,7 +41,7 @@ function lakeField(height, outlet) {
   }
   if (count === 0) throw new Error('Lake centre must be below the water plane.');
   // Two-pass chamfer transform. Dilate the mask by one texel to hide seams
-  // between the fine terrain mesh and the 10 m shoreline approximation.
+  // between the fine terrain mesh and the 8 m shoreline approximation.
   const s = Math.SQRT2;
   for (let id = n + 1; id < cells - n - 1; id++) {
     if (distance[id] <= 0) {
@@ -69,8 +69,8 @@ function lakeField(height, outlet) {
       distance[id + n - 1] + s,
     );
     distance[id] = d;
-    field[id * 4 + 1] = Math.min(255, Math.round(d * 1.25));
-    field[id * 4 + 2] = Math.min(255, Math.round(d * 18));
+    field[id * 4 + 1] = Math.min(255, Math.round((d * CELL) / 8));
+    field[id * 4 + 2] = Math.min(255, Math.round(d * CELL * 1.8));
   }
   const texture = new T.DataTexture(field, n, n);
   texture.magFilter = texture.minFilter = T.LinearFilter;
@@ -184,6 +184,26 @@ const lakeShader = /* glsl */ `
   uniform sampler2D uField;
   uniform float uExtent;
   uniform float uWinter;
+  uniform sampler2D uWeather;
+  uniform float uClouds;
+
+  // Use the atmosphere's wind map for the reflection, sampled in the
+  // reflected direction. A second, broader band models cloud shadows.
+  vec3 reflectedSky(vec3 ray, float daylight) {
+    float high = max(ray.y,0.);
+    float mu = dot(ray,uSun);
+    vec3 noon = vec3(.018,.096,.303)*(.91+.31*mu*mu)
+              + vec3(.38,.46,.52)*exp(-5.7*high);
+    vec3 dusk = mix(vec3(.026,.056,.127),uSky,.68*exp(-3.2*high));
+    vec3 sky = mix(dusk,noon,daylight);
+    vec2 st = mat2(.87,-.49,.49,.87)*ray.xz*inversesqrt(high*high+.005);
+    st += .00076*uTime*vec2(-1.,.32);
+    float belt = texture2D(uWeather,st*.087).r;
+    st.y += .16*belt;
+    float wisp = texture2D(uWeather,st*vec2(.147,.56)).r;
+    float cloud = smoothstep(.39,.72,.57*belt+.43*wisp)*uClouds;
+    return mix(sky,uSky*1.18,cloud*.67);
+  }
 
   vec3 iceColor(vec2 p, float nearBank, float day) {
     vec4 field = texture2D(uWind, p * vec2(.000012, .000024));
@@ -218,8 +238,8 @@ const lakeShader = /* glsl */ `
       if (ridge > 32.) break;
       along += max(100., sampleRG.g * 2040.);
     }
-    vec3 mountain = mix(vec3(.035,.060,.074), vec3(.143,.146,.155), crest/620.) * light;
-    mountain = mix(mountain, sky, clamp(along / 12500., .02, .3));
+    vec3 mountain = mix(vec3(.026,.042,.064), vec3(.105,.115,.142), crest/620.) * light;
+    mountain = mix(mountain, sky, clamp(along / 17500., .02, .23));
     return mix(sky, mountain, smoothstep(-21., 15., ridge));
   }
 
@@ -237,23 +257,25 @@ const lakeShader = /* glsl */ `
     vec4 swell = texture2D(uWind, q * vec2(.00029,.00078) - t * vec2(.00034,.00087));
     vec4 wave = texture2D(uWind, p * vec2(.0013,.0039) + t * vec2(-.0019,.0018));
     vec2 ripple = texture2D(uWind, q * vec2(.014,.047) - t * vec2(.003,.018)).rg;
-    vec2 slope = (swell.xy - .5) * .050 + (wave.xy - .5) * .094 + (ripple - .5) * .145;
+    vec2 slope = (swell.xy - .5) * .024 + (wave.xy - .5) * .057 + (ripple - .5) * .104;
     vec3 normal = normalize(vec3(slope.x, 1., slope.y));
     vec3 ray = reflect(-viewDir, normal);
     float angle = clamp(dot(viewDir, normal), 0., 1.);
 
-    vec3 sky = mix(uSky, vec3(.76,.85,.98) * light, .28 * (1. - angle));
+    vec3 sky = reflectedSky(ray,light);
     vec3 reflected = reflection(p, ray, sky, light);
-    float nearShore = max(0., data.b * 141.67 - 5.);
+    float nearShore = max(0., data.b * 141.67 - 4.);
     float shore = nearShore * (.76 + .48 * swell.g);
     vec2 shallows = texture2D(uWind, p * .000018).xy;
     float deep = smoothstep(0., 600., data.g * 2040. * (.67 + .66*shallows.r));
-    vec3 bottom = mix(vec3(.021,.154,.162), vec3(.010,.091,.158), smoothstep(0., 141., shore));
+    vec3 bottom = mix(vec3(.013,.111,.141), vec3(.006,.055,.123), smoothstep(0., 141., shore));
     bottom *= .84 + .26 * shallows.g;
-    bottom = mix(bottom, vec3(.0055,.049,.129), deep);
+    bottom = mix(bottom, vec3(.003,.024,.088), deep);
+    float shade = texture2D(uWeather,p*.000081-uTime*vec2(.00017,-.00014)).r;
+    bottom *= 1. - .34*uClouds*smoothstep(.34,.72,shade);
     bottom *= light * (.94 + .13 * wave.a + .10 * swell.a);
-    float fresnel = .07 + .67 * pow(1. - angle, 3.7);
-    vec3 color = mix(bottom, reflected * vec3(.57,.78,.94), fresnel);
+    float fresnel = .082 + .76 * pow(1. - angle, 4.4);
+    vec3 color = mix(bottom, reflected * vec3(.64,.78,.93), fresnel);
     float spec = max(0., dot(ray, uSun));
     color += vec3(1., .91, .76) * smoothstep(-.04, .12, uSun.y)
           * (.26 * pow(spec, 48.) + 3.7 * pow(spec, 810.));

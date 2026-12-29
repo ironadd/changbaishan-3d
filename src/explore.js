@@ -1,3 +1,4 @@
+import { trailGuide } from './route-guide.js';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { clamp, smooth } from './height.js';
@@ -5,7 +6,7 @@ import { navigation } from './navigation.js';
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function explore({ site, height, isEmei, camera, renderer, invalidate }) {
-  const nav = navigation({ ...site, height, isEmei });
+  let nav = navigation({ ...site, height, isEmei });
   const { views } = site;
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -49,6 +50,8 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     }
   }
   function quit() {
+    going = false;
+    guide.close();
     walking = false;
     press = 0;
     keys.clear();
@@ -65,7 +68,10 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     const view = views[index];
     const point = new T.Vector3(...view.eye),
       aim = new T.Vector3(...view.target);
-    if (camera.aspect < 0.95 && !['terrace', 'waterfall', 'lakeside'].includes(view.id)) {
+    if (
+      camera.aspect < 0.95 &&
+      !['terrace', 'waterfall', 'lakeside', 'julong', 'fallsWalk'].includes(view.id)
+    ) {
       point
         .sub(aim)
         .multiplyScalar(Math.min(1.65, Math.pow(0.95 / camera.aspect, 0.73)))
@@ -120,18 +126,57 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     },
     { passive: false },
   );
+
+  const stops = [
+    ['栈道入口', '北坡观景台'],
+    ['聚龙温泉群', '长白瀑布'],
+  ];
+  const trails = (site.trails || [{ name: '青龙背至西峰顶', walk: site.walk, viewId: 'ridge' }]).map(
+    (t, i) => ({ ...t, start: stops[i][0], end: stops[i][1] }),
+  );
+  let going = false;
+  const guide = trailGuide(
+    trails,
+    selectTrail,
+    (f) => {
+      going = false;
+      distance = f * nav.length;
+      hike();
+      invalidate();
+    },
+    () => {
+      if (distance >= nav.length - 0.02) {
+        distance = 0;
+        yaw = pitch = 0;
+      }
+      going = !going;
+      invalidate();
+    },
+  );
+  function selectTrail(n) {
+    distance = 0;
+    yaw = pitch = 0;
+    going = false;
+    nav = navigation({ ...site, walk: trails[n].walk, height, isEmei });
+    guide.set(n, nav);
+    hike();
+    invalidate();
+  }
   function hike() {
     const foot = nav.footing(distance, eye);
+    guide.update(distance / nav.length, foot.y, going);
     camera.position.copy(foot);
     camera.position.y += 1.68;
     nav.footing(Math.min(nav.length, distance + 2.4), look);
     if (distance > nav.length - 2.4) nav.footing(nav.length - 2.4, dir);
     else dir.copy(foot);
     const heading = Math.atan2(look.x - dir.x, look.z - dir.z);
+    const grade = Math.atan2(look.y - dir.y, Math.hypot(look.x - dir.x, look.z - dir.z));
     const tilt = clamp(
       pitch +
-        (isEmei ? 0.188 : 0.146) -
-        smooth(nav.length - 14, nav.length - 1, distance) * (isEmei ? 0.12 : 0.3),
+        clamp(grade * 0.57, -0.31, 0.32) +
+        0.062 -
+        smooth(nav.length - 14, nav.length - 1, distance) * 0.098,
       -1.28,
       1.28,
     );
@@ -140,6 +185,22 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
       Math.sin(tilt),
       Math.cos(yaw + heading) * Math.cos(tilt),
     );
+    if (nav.length > 450 && distance > nav.length - 24) {
+      const rise = smooth(nav.length - 24, nav.length - 2, distance);
+      const aim = new T.Vector3(-454, -53, -3139).sub(camera.position).normalize();
+      const heading = Math.atan2(aim.x, aim.z) + yaw;
+      const elevation = clamp(Math.asin(aim.y) + pitch, -1.3, 1.3);
+      dir
+        .lerp(
+          aim.set(
+            Math.sin(heading) * Math.cos(elevation),
+            Math.sin(elevation),
+            Math.cos(heading) * Math.cos(elevation),
+          ),
+          rise,
+        )
+        .normalize();
+    }
     controls.target.copy(camera.position).addScaledVector(dir, 8);
     camera.lookAt(controls.target);
     $('metres').textContent = Math.round(distance) + ' / ' + Math.round(nav.length) + ' m';
@@ -155,6 +216,7 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     $('dock').hidden = true;
     $('hike').hidden = false;
     $('ui').classList.add('walking');
+    selectTrail(['julong', 'fallsWalk', 'waterfall'].includes(views[index].id) ? 1 : 0);
     $('weather').hidden = true;
     hike();
     invalidate();
@@ -224,7 +286,14 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
     drag = null;
   });
   addEventListener('keydown', (e) => {
-    if ($('guide').open || e.altKey || e.ctrlKey || e.metaKey || e.target.tagName === 'INPUT') return;
+    if (
+      $('guide').open ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      (['SELECT', 'INPUT'].includes(e.target.tagName) && e.key !== 'Escape')
+    )
+      return;
     const k = e.key.toLowerCase();
     if (k === 'escape') {
       clean(false);
@@ -254,7 +323,13 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
           (keys.has('d') || keys.has('arrowright') ? 1 : 0)) *
         dt *
         1.2;
-      distance = clamp(distance + dt * move * (keys.has('shift') ? 9 : 3.25), 0, nav.length);
+      if (move) going = false;
+      distance = clamp(
+        distance + dt * (going ? 4.1 : move * (keys.has('shift') ? 9 : 3.25)),
+        0,
+        nav.length,
+      );
+      if (distance >= nav.length) going = false;
       hike();
     } else if (flight) {
       const f = flight,
@@ -280,7 +355,7 @@ export function explore({ site, height, isEmei, camera, renderer, invalidate }) 
       camera.updateProjectionMatrix();
     }
     altitude();
-    return !!(auto || flight || (walking && (keys.size || press)));
+    return !!(auto || flight || (walking && (keys.size || press || going)));
   }
   go(
     Math.max(

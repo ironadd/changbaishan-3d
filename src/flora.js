@@ -131,7 +131,7 @@ export function addFlora(scene, height, emei) {
     emei
       ? (x > -67 && x < 49 && z > -97 && z < 47) || (Math.abs(x) < 15 && z > 35 && z < 158)
       : (x > 710 && x < 889 && z > -2245 && z < -2170) ||
-        (x > -740 && x < 100 && z < -1900 && z > -3630);
+        (x > -740 && x < 100 && z < -1900 && z > -3710);
   // Mountain forests give way to gravelly alpine tundra above the local tree line.
   for (let i = 0; i < (emei ? 44000 : 10800); i++) {
     const a = random() * Math.PI * 2,
@@ -147,9 +147,9 @@ export function addFlora(scene, height, emei) {
     const cone = random() < (emei ? 0.69 : 0.88);
     const size = (emei ? 7 : 10) * (1 + random() * 0.97) * (r < 130 ? 0.72 : 1);
     const c = new T.Color().setHSL(
-      0.205 + random() * 0.12,
-      0.22 + random() * 0.27,
-      0.24 + random() * 0.165,
+      0.212 + random() * 0.069,
+      0.18 + random() * 0.17,
+      0.22 + random() * 0.12,
       T.SRGBColorSpace,
     );
     add(+!cone, x, levelAt(x, z, height, emei) - size * 0.16, z, size, size, size, c);

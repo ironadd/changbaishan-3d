@@ -189,9 +189,9 @@ function water(mesh) {
   if (field) {
     const { width, height, data: mask } = field;
     const pixels = new Uint8Array(mask.length);
-    const shallow = new T.Color(0.031, 0.216, 0.204);
-    const medium = new T.Color(0.01, 0.134, 0.192);
-    const deep = new T.Color(0.0055, 0.049, 0.129);
+    const shallow = new T.Color(0.021, 0.133, 0.132);
+    const medium = new T.Color(0.008, 0.066, 0.113);
+    const deep = new T.Color(0.0035, 0.024, 0.069);
     const c = new T.Color();
     for (let k = 0; k < mask.length; k += 4) {
       const i = k / 4;
@@ -266,6 +266,7 @@ function spacing(i, j) {
     if (Math.abs(x) < 64 && z > -128 && z < 192) return 1;
     return radius < 192 ? 2 : radius < 384 ? 4 : radius < 640 ? 8 : 16;
   }
+  if (x > -500 && x < -35 && z < -3090 && z > -3700) return 2;
   if (x > 700 && x < 890 && z < -2170 && z > -2250) return 2;
   if (riverTiles.has(i + ':' + j)) return 2;
   if (x > -650 && x < -120 && z < -1950 && z > -3580) return 8;
@@ -315,9 +316,9 @@ async function terrain() {
   const rock = new T.Color(),
     forest = new T.Color(),
     meadow = new T.Color();
-  const sand = new T.Color(0.39, 0.352, 0.306),
+  const sand = new T.Color(0.31, 0.26, 0.216),
     leaf = new T.Color(0.11, 0.16, 0.062);
-  const grass = new T.Color(0.27, 0.225, 0.098);
+  const grass = new T.Color(0.154, 0.159, 0.059);
   function vertex(x, z) {
     const key = (z + extent) * (2 * extent + 1) + x + extent;
     if (ids.has(key)) return ids.get(key);
@@ -333,9 +334,9 @@ async function terrain() {
     const abrasion = 0.62 * field + 0.38 * sample(x, z, 91, 0);
     const grade = sample(x, z, 91, 1);
     let bare = smooth(0.32, 0.78, steep + (0.5 - abrasion) * 1.4 + (0.5 - grade) * 0.44);
-    rock.setRGB(0.081, 0.077, 0.071).lerp(sand, clamp(grade * 0.92 + 0.14));
+    rock.setRGB(0.043, 0.037, 0.035).lerp(sand, clamp(grade * 0.92 + 0.14));
     forest.setRGB(0.016, 0.043, 0.025).lerp(leaf, smooth(0.16, 0.83, abrasion));
-    meadow.setRGB(0.063, 0.085, 0.027).lerp(grass, smooth(0.18, 0.79, abrasion));
+    meadow.setRGB(0.018, 0.053, 0.022).lerp(grass, smooth(0.18, 0.79, abrasion));
     if (isEmei) {
       color
         .copy(forest)

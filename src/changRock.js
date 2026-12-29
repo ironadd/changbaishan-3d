@@ -71,10 +71,13 @@ function volcanicRock(noise) {
         vec3 strata = texture2D(uBasalt,wallP*vec2(.001,.0042)).rgb;
         vec3 grainRock = texture2D(uBasalt,wallP*.026).rgb;
         float seam = smoothstep(.09,.39,strata.g);
+        float joints = smoothstep(.12,.36,texture2D(uBasalt,wallP*vec2(.0065,.00055)).b);
         float tone = .39 + broadRock.g*.29 + strata.r*.49 + grainRock.r*.51;
         float wet = 1. - smoothstep(7.,31.,length(vBasalt.xz-vec2(-454.,-3142.)));
-        diffuseColor.rgb *= mix(vec3(.71,.75,.80),vec3(.95,.84,.73),broadRock.b)
-                          * tone * (.55 + .45*seam) * (1. - .31*wet);
+        diffuseColor.rgb *= mix(vec3(.59,.67,.71),vec3(.97,.76,.58),broadRock.b)
+                          * tone * (.58 + .42*seam) * (.68+.32*joints) * (1. - .34*wet);
+        float moss = smoothstep(.55,.82,.43*strata.r+.57*broadRock.g) * (1.-wet);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.064,.097,.029)*tone,.48*moss);
       `,
         )
         .replace(
@@ -87,7 +90,7 @@ function volcanicRock(noise) {
   return material;
 }
 
-export function addStones(scene, height, random, season, noise) {
+export function addStones(scene, height, random, season, noise, onTrail) {
   const group = new T.Group();
   group.name = '火山岩与崩积石';
   const gravel = stoneGeometry(false),
@@ -144,6 +147,8 @@ export function addStones(scene, height, random, season, noise) {
     const r = 1.35 + random() ** 2 * (mid ? 2.1 : 5.9);
     place(x, y, -front, r * 1.37, r * (0.59 + random() * 0.48), r * (mid ? 0.48 : 0.92), true);
   }
+  // The outcrop at the lip divides the stream into two unequal falls.
+  place(LIP[0] - 1.5, LIP[1] - 0.46, LIP[2] + 1.08, 2.35, 2.84, 3.21, true);
   flush('瀑口 · 节理岩壁', ledge);
   for (let i = 0; i < 1800; i++) {
     const d = Math.round(i < 675 ? 3136 + random() * 130 : 2050 + random() * 1405);
@@ -153,6 +158,7 @@ export function addStones(scene, height, random, season, noise) {
     const h = ground(height, xx, -d);
     if (h < y - 1.3 || Math.abs(d - 3132) < 4) continue;
     const r = 0.24 + random() ** 3 * (i < 675 ? 2.64 : 2.12);
+    if (onTrail?.(xx, -d, 1.55 * r + 0.55) != null) continue;
     const grade = Math.abs(ground(height, xx + 2, -d) - h) + Math.abs(ground(height, xx, 2 - d) - h);
     if (grade > 2.3 && h > y + 6) continue;
     place(
@@ -167,6 +173,40 @@ export function addStones(scene, height, random, season, noise) {
     );
   }
   flush('河槽与潭边 · 砾石', gravel);
+  // Break the continuous downstream waterline with half-submerged blocks
+  // and patches of grey-brown gravel. Use a separate stream for this detail
+  // to leave the summit scree distribution unchanged.
+  let state = 48301;
+  const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const riverStones = new T.InstancedMesh(stoneGeometry(false), rock, 1740);
+  let count = 0;
+  for (let i = 0; i < 1740; i++) {
+    const d = 3180 + rand() * 428;
+    const { x, w, y } = riverSection(d);
+    const r = 0.23 + rand() ** 2 * (d < 3340 ? 1.86 : 1.14);
+    const inner = i % 7 === 0;
+    const offset = inner ? rand() * w * 0.77 : w - 2.1 + rand() ** 2 * 7.1;
+    const xx = x + (rand() > 0.5 ? offset : -offset);
+    if (onTrail?.(xx, -d, 1.45 * r + 0.52) != null) continue;
+    const bed = ground(height, xx, -d);
+    if (bed > y + 4.5 || bed < y - 2.1) continue;
+    piece.position.set(xx, bed - r * (inner ? 0.07 : 0.32), -d);
+    piece.rotation.set((rand() - 0.5) * 0.64, rand() * 6.28, (rand() - 0.5) * 0.48);
+    piece.scale.set(r * 1.06, r * (inner ? 1.29 : 0.62 + rand() * 0.28), r * 0.91);
+    piece.updateMatrix();
+    riverStones.setMatrixAt(count, piece.matrix);
+    const tint = new T.Color().setHSL(
+      0.059 + rand() * 0.039,
+      0.089 + rand() * 0.083,
+      (inner ? 0.23 : 0.35) + rand() * 0.175,
+      T.SRGBColorSpace,
+    );
+    riverStones.setColorAt(count++, tint);
+  }
+  riverStones.count = count;
+  riverStones.name = '二道白河 · 浅滩与湿砾岸';
+  riverStones.receiveShadow = true;
+  group.add(riverStones);
   for (let i = 0; i < 770; i++) {
     const x = 715 + random() * 160,
       z = -2227 + 48 * random();
