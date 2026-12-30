@@ -1,12 +1,17 @@
 # 长白山 · 天池与北坡 ｜ Changbai Mountain
 
-[进入网页版](https://ironadd.github.io/changbaishan-3d/)　·　[下载 Blender 工程与 GLB](https://github.com/ironadd/changbaishan-3d/releases/latest/download/changbaishan-3d-models.zip)　·　[发行记录](https://github.com/ironadd/changbaishan-3d/releases)
+**[在线游览 · Live tour ↗](https://ironadd.github.io/changbaishan-3d/)**　·　[模型下载 · Blender + GLB](https://github.com/ironadd/changbaishan-3d/releases/latest/download/changbaishan-3d-models.zip)　·　[山河入境 · Explore China in 3D](https://ironadd.github.io/)
 
-从北坡观景台俯瞰天池，沿湖岸寻找闼门下泄的乘槎河。再到聚龙温泉群，穿过谷地里的木栈道，到长白瀑布前看水雾。沿岳桦林中的木阶走向银环湖，最后在绿渊潭边看溪流从岩壁上分股落下。
+俯瞰火山口天池，沿北坡木栈道走到长白瀑布。<br>
+[Look into the crater](https://ironadd.github.io/changbaishan-3d/#tianchi) from the north rim and find the outlet of Heaven Lake. Switch to the boardwalk at the hot springs for a closer look at Changbai Waterfall.
 
 [![长白山 · 天池与北坡 ｜ Changbai Mountain 实际模型渲染](docs/preview.jpg)](https://ironadd.github.io/changbaishan-3d/)
 
 *预览由 Blender Cycles 渲染。网页版使用 Three.js，实时光照、云层及动态效果与静帧有所不同。*
+
+[发行记录](https://github.com/ironadd/changbaishan-3d/releases)
+
+从北坡观景台俯瞰天池，沿湖岸寻找闼门下泄的乘槎河。再到聚龙温泉群，穿过谷地里的木栈道，到长白瀑布前看水雾。沿岳桦林中的木阶走向银环湖，最后在绿渊潭边看溪流从岩壁上分股落下。
 
 ## 取景点与游览路线
 
@@ -83,3 +88,21 @@ python tools/stone.py
 produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
 The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+
+## 下一站 · Where to next?
+
+<table>
+<tr>
+<td align="center" width="33%"><a href="https://ironadd.github.io/tianshan-tianchi-3d/"><img width="235" src="https://raw.githubusercontent.com/ironadd/ironadd.github.io/main/assets/tianshan-tianchi.webp" alt="天山天池 · Heavenly Lake of Tianshan"><br><strong>天山天池</strong><br><sub>Heavenly Lake of Tianshan</sub></a><br><a href="https://github.com/ironadd/tianshan-tianchi-3d">源码 · Code</a></td>
+<td align="center" width="33%"><a href="https://ironadd.github.io/yandangshan-3d/"><img width="235" src="https://raw.githubusercontent.com/ironadd/ironadd.github.io/main/assets/yandangshan.webp" alt="雁荡山 · Yandang Mountains"><br><strong>雁荡山</strong><br><sub>Yandang Mountains</sub></a><br><a href="https://github.com/ironadd/yandangshan-3d">源码 · Code</a></td>
+<td align="center" width="33%"><a href="https://ironadd.github.io/huanglong-3d/"><img width="235" src="https://raw.githubusercontent.com/ironadd/ironadd.github.io/main/assets/huanglong.webp" alt="黄龙 · Huanglong"><br><strong>黄龙</strong><br><sub>Huanglong</sub></a><br><a href="https://github.com/ironadd/huanglong-3d">源码 · Code</a></td>
+</tr>
+</table>
+
+**[山河入境 · 数字中国 3D 山河](https://ironadd.github.io/)**　·　[查找游线 · Find a route](https://ironadd.github.io/#routes)　·　[系列索引 · All 35 projects](https://github.com/ironadd/ironadd.github.io)
+
+---
+
+**[访问统计说明 · Privacy](https://ironadd.github.io/privacy.html)**　官方演示页只按日期和项目汇总浏览次数，不设置统计 Cookie。自行部署的副本不会上报。
+
+The official demo counts page views by day and project. No analytics cookies. Self-hosted copies do not report.
